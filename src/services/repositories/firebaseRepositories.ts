@@ -1,0 +1,1598 @@
+import { signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/auth';
+import {
+  Timestamp,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import {
+  OperationType,
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+} from '@/src/services/firebase';
+import {
+  getLeagueById,
+  rankParticipants,
+  resolveWeeklyCompetition,
+} from '@/src/engine/competitionEngine';
+import { calculateLevelFromXp } from '@/src/engine/levelEngine';
+import {
+  ACHIEVEMENT_DEFINITIONS,
+  COURSE_CATALOG,
+  MISSION_DEFINITIONS,
+} from './courseCatalog';
+import type {
+  ActivityItem,
+  AuthSession,
+  AvatarKey,
+  Competition,
+  CompetitionGroup,
+  CompetitionParticipant,
+  Course,
+  GlobalLeaderboardEntry,
+  LeagueDivisionId,
+  Lesson,
+  LessonAnswerRecord,
+  LessonStatus,
+  MasterySkill,
+  MissionStatus,
+  OnboardingPreferences,
+  RankingMetric,
+  UpdateProfilePayload,
+  User,
+  UserAchievement,
+  UserMission,
+  UserStats,
+} from '@/src/types/domain';
+import type { AppRepositories } from './interfaces';
+
+const PLAYABLE_LESSON_ORDER = [
+  'l-fatos',
+  'l-consultas',
+  'l-unificacao',
+  'l-regras',
+  'l-listas',
+  'l-recursao',
+  'l-aritmetica',
+  'l-chefe-backtracking',
+  'l-corte',
+  'l-negacao',
+  'l-chefe-final',
+] as const;
+
+const SEASON_LABEL = 'Temporada 12 · Inverno';
+const COMPETITION_ID = 'comp-s12-w4';
+
+interface StoredProgress {
+  userId: string;
+  level: number;
+  totalXp: number;
+  weeklyXp: number;
+  todayXp: number;
+  streakDays: number;
+  longestStreakDays: number;
+  completedLessonsCount: number;
+  learningMinutes: number;
+  hearts: number;
+  maxHearts: number;
+  questionsCorrectTotal: number;
+  sessionXp: number;
+  completedLessonIds: string[];
+  claimedBonusIds: string[];
+  weekDaysCompleted: boolean[];
+  masterySkills: MasterySkill[];
+  leagueId: LeagueDivisionId;
+  seasonLabel: string;
+}
+
+interface StoredProfile {
+  userId: string;
+  displayName: string;
+  username: string;
+  email: string;
+  photoURL?: string;
+  avatarKey: AvatarKey;
+  joinedAt: string;
+  onboardingCompleted: boolean;
+  dailyXpGoal: number;
+  experienceLevel: 'beginner' | 'intermediate' | 'advanced';
+  focusTrack: 'fundamentals' | 'logic_puzzles' | 'academic';
+  notificationsEnabled: boolean;
+  soundEnabled: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+interface StoredMission {
+  missionId: string;
+  userId: string;
+  progress: number;
+  status: MissionStatus;
+  claimedAt?: string;
+}
+
+interface StoredAchievement {
+  achievementId: string;
+  userId: string;
+  unlocked: boolean;
+  currentProgress: number;
+  currentLevel: number;
+  unlockedAt?: string;
+}
+
+interface StoredLeaderboardEntry {
+  userId: string;
+  displayName: string;
+  username: string;
+  avatarKey: AvatarKey;
+  photoURL?: string;
+  leagueId: LeagueDivisionId;
+  weeklyXp: number;
+  totalXp?: number;
+  streakDays?: number;
+  updatedAt?: unknown;
+}
+
+const DEFAULT_MASTERY_SKILLS: MasterySkill[] = [
+  { id: 'sk-fatos', label: 'Fatos & Consultas', percent: 0 },
+  { id: 'sk-unificacao', label: 'Unificação', percent: 0 },
+  { id: 'sk-regras', label: 'Regras Compostas', percent: 0 },
+  { id: 'sk-listas', label: 'Listas & Recursão', percent: 0 },
+  { id: 'sk-aritmetica', label: 'Aritmética (is/2)', percent: 0 },
+  { id: 'sk-corte', label: 'Corte (!) & Negação', percent: 0 },
+];
+
+let previewEmptyGroup = false;
+
+function requireUid(): string {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Sessão expirada. Inicia sessão com o Google para continuar.');
+  }
+  return user.uid;
+}
+
+function sanitizeUsername(raw: string): string {
+  const normalized = raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9_]/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (normalized.length >= 3) {
+    return normalized.slice(0, 30);
+  }
+  return `aluno_${normalized || 'pl'}`.slice(0, 30);
+}
+
+function safeDisplayName(raw: string | null | undefined, email: string | null | undefined): string {
+  const candidate = (raw ?? email?.split('@')[0] ?? 'Estudante Prolog').trim();
+  return candidate.length >= 1 ? candidate.slice(0, 80) : 'Estudante Prolog';
+}
+
+function safePhotoURL(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 600) return undefined;
+  return trimmed;
+}
+
+function toIsoString(value: unknown): string {
+  if (value instanceof Timestamp) {
+    return value.toDate().toISOString();
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return new Date().toISOString();
+}
+
+function formatRelativePt(isoDate: string): string {
+  const diffMs = Math.max(0, Date.now() - Date.parse(isoDate));
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return 'agora mesmo';
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`;
+}
+
+function getCurrentWeekdayIndex(): number {
+  const jsDay = new Date().getDay();
+  return jsDay === 0 ? 6 : jsDay - 1; // Mon (0) .. Sun (6)
+}
+
+function createInitialProgress(userId: string): StoredProgress {
+  return {
+    userId,
+    level: 1,
+    totalXp: 0,
+    weeklyXp: 0,
+    todayXp: 0,
+    streakDays: 0,
+    longestStreakDays: 0,
+    completedLessonsCount: 0,
+    learningMinutes: 0,
+    hearts: 5,
+    maxHearts: 5,
+    questionsCorrectTotal: 0,
+    sessionXp: 0,
+    completedLessonIds: [],
+    claimedBonusIds: [],
+    weekDaysCompleted: [false, false, false, false, false, false, false],
+    masterySkills: DEFAULT_MASTERY_SKILLS.map((s) => ({ ...s })),
+    leagueId: 'bronze',
+    seasonLabel: SEASON_LABEL,
+  };
+}
+
+function storedProfileToUser(data: StoredProfile): User {
+  return {
+    id: data.userId,
+    displayName: data.displayName,
+    username: `@${data.username}`,
+    email: data.email,
+    ...(data.photoURL ? { photoURL: data.photoURL } : {}),
+    avatarKey: data.avatarKey,
+    joinedAt: data.joinedAt,
+    onboardingCompleted: data.onboardingCompleted,
+    dailyXpGoal: data.dailyXpGoal,
+    experienceLevel: data.experienceLevel,
+    focusTrack: data.focusTrack,
+    notificationsEnabled: data.notificationsEnabled,
+    soundEnabled: data.soundEnabled,
+  };
+}
+
+function storedProgressToStats(data: StoredProgress): UserStats {
+  return {
+    userId: data.userId,
+    level: data.level,
+    totalXp: data.totalXp,
+    weeklyXp: data.weeklyXp,
+    todayXp: data.todayXp,
+    streakDays: data.streakDays,
+    longestStreakDays: data.longestStreakDays,
+    completedLessonsCount: data.completedLessonsCount,
+    learningMinutes: data.learningMinutes,
+    hearts: data.hearts,
+    maxHearts: data.maxHearts,
+    questionsCorrectTotal: data.questionsCorrectTotal,
+    sessionXp: data.sessionXp,
+    weekDaysCompleted:
+      Array.isArray(data.weekDaysCompleted) && data.weekDaysCompleted.length === 7
+        ? data.weekDaysCompleted
+        : [false, false, false, false, false, false, false],
+    masterySkills:
+      Array.isArray(data.masterySkills) && data.masterySkills.length > 0
+        ? data.masterySkills
+        : DEFAULT_MASTERY_SKILLS.map((s) => ({ ...s })),
+  };
+}
+
+function getMissionProgressSnapshot(
+  missionId: string,
+  progress: StoredProgress,
+  previousProgress = 0
+): number {
+  const completed = new Set(progress.completedLessonIds);
+  const recursionCount = ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].filter(
+    (id) => completed.has(id)
+  ).length;
+  const chaptersCompleted = [
+    ['l-fatos', 'l-consultas', 'l-unificacao', 'l-regras'].every((id) => completed.has(id)),
+    ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].every((id) =>
+      completed.has(id)
+    ),
+    ['l-corte', 'l-negacao', 'l-chefe-final'].every((id) => completed.has(id)),
+  ].filter(Boolean).length;
+
+  switch (missionId) {
+    case 'm-daily-lessons':
+    case 'm-weekly-lessons':
+      return progress.completedLessonsCount;
+    case 'm-daily-questions':
+      return progress.questionsCorrectTotal;
+    case 'm-daily-xp':
+      return progress.sessionXp;
+    case 'm-weekly-streak':
+      return progress.streakDays;
+    case 'm-weekly-xp':
+      return progress.weeklyXp;
+    case 'm-weekly-chapters':
+      return chaptersCompleted;
+    case 'm-special-unification':
+      return completed.has('l-unificacao') ? 1 : 0;
+    case 'm-special-logic':
+      return recursionCount;
+    case 'm-special-explorer':
+      return completed.has('l-chefe-final') ? 1 : 0;
+    default:
+      return previousProgress;
+  }
+}
+
+function computeMissionStatus(progress: number, target: number, current: MissionStatus): MissionStatus {
+  if (current === 'claimed') return 'claimed';
+  if (progress >= target) return 'claimable';
+  if (progress > 0) return 'in_progress';
+  return 'not_started';
+}
+
+function computeMasterySkills(completedIds: string[]): MasterySkill[] {
+  const set = new Set(completedIds);
+  const pct = (ids: string[]) => {
+    const done = ids.filter((id) => set.has(id)).length;
+    return Math.round((done / ids.length) * 100);
+  };
+  return [
+    { id: 'sk-fatos', label: 'Fatos & Consultas', percent: pct(['l-fatos', 'l-consultas']) },
+    { id: 'sk-unificacao', label: 'Unificação', percent: pct(['l-unificacao']) },
+    { id: 'sk-regras', label: 'Regras Compostas', percent: pct(['l-regras']) },
+    {
+      id: 'sk-listas',
+      label: 'Listas & Recursão',
+      percent: pct(['l-listas', 'l-recursao', 'l-chefe-backtracking']),
+    },
+    { id: 'sk-aritmetica', label: 'Aritmética (is/2)', percent: pct(['l-aritmetica']) },
+    { id: 'sk-corte', label: 'Corte (!) & Negação', percent: pct(['l-corte', 'l-negacao', 'l-chefe-final']) },
+  ];
+}
+
+function buildCourseWithStatus(completedIds: string[], claimedBonusIds: string[]): Course {
+  const completedSet = new Set(completedIds);
+  const claimedSet = new Set(claimedBonusIds);
+  const firstUncompletedId = PLAYABLE_LESSON_ORDER.find((id) => !completedSet.has(id)) ?? null;
+
+  return {
+    ...COURSE_CATALOG,
+    chapters: COURSE_CATALOG.chapters.map((chapter) => ({
+      ...chapter,
+      units: chapter.units.map((unit) => ({
+        ...unit,
+        lessons: unit.lessons.map((lesson) => {
+          let status: LessonStatus = 'locked';
+
+          if (lesson.kind === 'special') {
+            if (claimedSet.has(lesson.id)) {
+              status = 'completed';
+            } else if (completedSet.has('l-consultas')) {
+              status = 'current';
+            } else {
+              status = 'locked';
+            }
+          } else if (completedSet.has(lesson.id)) {
+            status = 'completed';
+          } else if (lesson.id === firstUncompletedId) {
+            status = 'current';
+          } else {
+            status = 'locked';
+          }
+
+          return { ...lesson, status };
+        }),
+      })),
+    })),
+  };
+}
+
+function getCompetitionWindow(): Competition {
+  const now = new Date();
+  const startsAt = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
+  const endsAt = new Date(now.getTime() + 4 * 24 * 60 * 60 * 1000 + 18 * 60 * 60 * 1000);
+  return {
+    id: COMPETITION_ID,
+    seasonLabel: SEASON_LABEL,
+    startsAt: startsAt.toISOString(),
+    endsAt: endsAt.toISOString(),
+    status: 'active',
+  };
+}
+
+async function addActivity(
+  uid: string,
+  kind: ActivityItem['kind'],
+  message: string
+): Promise<void> {
+  const id = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const path = `users/${uid}/activities/${id}`;
+  try {
+    await setDoc(doc(db, 'users', uid, 'activities', id), {
+      activityId: id,
+      userId: uid,
+      kind,
+      message: message.slice(0, 200),
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+async function readProfile(uid: string): Promise<StoredProfile> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) {
+      throw new Error('Perfil não encontrado na base de dados.');
+    }
+    return snap.data() as StoredProfile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+async function readProgress(uid: string): Promise<StoredProgress> {
+  const path = `users/${uid}/progress/summary`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'progress', 'summary'));
+    if (!snap.exists()) {
+      const initial = createInitialProgress(uid);
+      await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+        ...initial,
+        updatedAt: serverTimestamp(),
+      });
+      return initial;
+    }
+    return snap.data() as StoredProgress;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+async function syncLeaderboardEntry(
+  profile: StoredProfile,
+  leagueId: LeagueDivisionId,
+  weeklyXp: number,
+  totalXp = 0,
+  streakDays = 0
+): Promise<void> {
+  const path = `leaderboard/${profile.userId}`;
+  const payload: Record<string, unknown> = {
+    userId: profile.userId,
+    displayName: profile.displayName,
+    username: profile.username,
+    avatarKey: profile.avatarKey,
+    leagueId,
+    weeklyXp: Math.max(0, Math.round(weeklyXp)),
+    totalXp: Math.max(0, Math.round(totalXp)),
+    streakDays: Math.max(0, Math.round(streakDays)),
+    updatedAt: serverTimestamp(),
+  };
+  if (profile.photoURL) {
+    payload.photoURL = profile.photoURL;
+  }
+  try {
+    await setDoc(doc(db, 'leaderboard', profile.userId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+async function seedMissionsAndAchievements(uid: string): Promise<void> {
+  try {
+    const batch = writeBatch(db);
+    for (const def of MISSION_DEFINITIONS) {
+      batch.set(doc(db, 'users', uid, 'missions', def.id), {
+        missionId: def.id,
+        userId: uid,
+        progress: 0,
+        status: 'not_started',
+        updatedAt: serverTimestamp(),
+      });
+    }
+    for (const def of ACHIEVEMENT_DEFINITIONS) {
+      batch.set(doc(db, 'users', uid, 'achievements', def.id), {
+        achievementId: def.id,
+        userId: uid,
+        unlocked: false,
+        currentProgress: 0,
+        currentLevel: 1,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions`);
+  }
+}
+
+async function ensureUserDocuments(fbUser: FirebaseUser): Promise<User> {
+  const uid = fbUser.uid;
+  const profileRef = doc(db, 'users', uid);
+
+  let profileSnap;
+  try {
+    profileSnap = await getDoc(profileRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}`);
+  }
+
+  let profile: StoredProfile;
+
+  if (!profileSnap.exists()) {
+    const displayName = safeDisplayName(fbUser.displayName, fbUser.email);
+    const emailPrefix = fbUser.email?.split('@')[0] ?? fbUser.uid.slice(0, 8);
+    const username = sanitizeUsername(emailPrefix);
+    const photoURL = safePhotoURL(fbUser.photoURL);
+    const email = (fbUser.email ?? `${uid}@prolingo.local`).slice(0, 180);
+
+    profile = {
+      userId: uid,
+      displayName,
+      username,
+      email,
+      ...(photoURL ? { photoURL } : {}),
+      avatarKey: photoURL ? 'google' : 'owl',
+      joinedAt: new Date().toISOString().slice(0, 10),
+      onboardingCompleted: false,
+      dailyXpGoal: 50,
+      experienceLevel: 'beginner',
+      focusTrack: 'fundamentals',
+      notificationsEnabled: true,
+      soundEnabled: true,
+    };
+
+    const profileWritePayload: Record<string, unknown> = {
+      ...profile,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    // CRITICAL: Create /users/{uid} FIRST because progress/summary rules check exists(/users/{uid}).
+    try {
+      await setDoc(profileRef, profileWritePayload);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+    }
+
+    const initialProgress = createInitialProgress(uid);
+    try {
+      await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+        ...initialProgress,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `users/${uid}/progress/summary`);
+    }
+
+    await seedMissionsAndAchievements(uid);
+    await syncLeaderboardEntry(profile, initialProgress.leagueId, 0, 0, 0);
+    await addActivity(uid, 'level', 'Conta criada com Google! Bem-vindo ao Prolingo.');
+  } else {
+    profile = profileSnap.data() as StoredProfile;
+    // Ensure progress/summary exists if account was partially initialized earlier
+    await readProgress(uid);
+  }
+
+  return storedProfileToUser(profile);
+}
+
+export function buildFirebaseSession(fbUser: FirebaseUser): AuthSession {
+  return {
+    userId: fbUser.uid,
+    provider: 'google',
+    tokens: {
+      accessToken: fbUser.uid,
+      refreshToken: fbUser.refreshToken ?? '',
+    },
+    signedInAt: new Date().toISOString(),
+  };
+}
+
+export function createFirebaseRepositories(): AppRepositories {
+  return {
+    auth: {
+      async getSession() {
+        const current = auth.currentUser;
+        if (!current) return null;
+        return buildFirebaseSession(current);
+      },
+
+      async login() {
+        throw new Error('Início de sessão por email não está ativo. Usa "Continuar com o Google".');
+      },
+
+      async loginWithProvider(provider) {
+        if (provider !== 'google') {
+          throw new Error('Atualmente apenas o login com Google está disponível.');
+        }
+
+        const result = await signInWithPopup(auth, googleProvider);
+        const user = await ensureUserDocuments(result.user);
+        return {
+          session: buildFirebaseSession(result.user),
+          user,
+        };
+      },
+
+      async register() {
+        throw new Error('Cria a tua conta rapidamente usando "Continuar com o Google".');
+      },
+
+      async logout() {
+        await signOut(auth);
+      },
+    },
+
+    user: {
+      async getProfile() {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        return storedProfileToUser(profile);
+      },
+
+      async getStats() {
+        const uid = requireUid();
+        const progress = await readProgress(uid);
+        return storedProgressToStats(progress);
+      },
+
+      async getRecentActivity() {
+        const uid = requireUid();
+        const path = `users/${uid}/activities`;
+        try {
+          const q = query(
+            collection(db, 'users', uid, 'activities'),
+            where('userId', '==', uid),
+            limit(25)
+          );
+          const snap = await getDocs(q);
+          const items = snap.docs.map((d) => {
+            const raw = d.data();
+            const createdIso = toIsoString(raw.createdAt);
+            return {
+              id: String(raw.activityId ?? d.id),
+              kind: raw.kind as ActivityItem['kind'],
+              message: String(raw.message ?? ''),
+              createdAt: createdIso,
+              timestampLabel: formatRelativePt(createdIso),
+            };
+          });
+          items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+          return items.slice(0, 12);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+      },
+
+      async updateProfile(payload: UpdateProfilePayload) {
+        const uid = requireUid();
+        const existing = await readProfile(uid);
+        const progress = await readProgress(uid);
+
+        const updates: Record<string, unknown> = {
+          updatedAt: serverTimestamp(),
+        };
+        const merged: StoredProfile = { ...existing };
+
+        if (payload.displayName !== undefined) {
+          const clean = payload.displayName.trim().slice(0, 80);
+          if (clean.length >= 1) {
+            updates.displayName = clean;
+            merged.displayName = clean;
+          }
+        }
+        if (payload.username !== undefined) {
+          const clean = sanitizeUsername(payload.username);
+          updates.username = clean;
+          merged.username = clean;
+        }
+        if (payload.avatarKey !== undefined) {
+          updates.avatarKey = payload.avatarKey;
+          merged.avatarKey = payload.avatarKey;
+        }
+        if (payload.photoURL !== undefined) {
+          const safe = safePhotoURL(payload.photoURL);
+          if (safe) {
+            updates.photoURL = safe;
+            merged.photoURL = safe;
+          }
+        }
+        if (payload.dailyXpGoal !== undefined) {
+          const goal = Math.min(500, Math.max(10, Math.round(payload.dailyXpGoal)));
+          updates.dailyXpGoal = goal;
+          merged.dailyXpGoal = goal;
+        }
+        if (payload.notificationsEnabled !== undefined) {
+          updates.notificationsEnabled = payload.notificationsEnabled;
+          merged.notificationsEnabled = payload.notificationsEnabled;
+        }
+        if (payload.soundEnabled !== undefined) {
+          updates.soundEnabled = payload.soundEnabled;
+          merged.soundEnabled = payload.soundEnabled;
+        }
+
+        const path = `users/${uid}`;
+        try {
+          await updateDoc(doc(db, 'users', uid), updates);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+
+        if (
+          payload.displayName !== undefined ||
+          payload.username !== undefined ||
+          payload.avatarKey !== undefined ||
+          payload.photoURL !== undefined
+        ) {
+          await syncLeaderboardEntry(
+            merged,
+            progress.leagueId,
+            progress.weeklyXp,
+            progress.totalXp,
+            progress.streakDays
+          );
+        }
+
+        return storedProfileToUser(merged);
+      },
+
+      async completeOnboarding(preferences: OnboardingPreferences) {
+        const uid = requireUid();
+        const existing = await readProfile(uid);
+        const goal = Math.min(500, Math.max(10, Math.round(preferences.dailyXpGoal)));
+
+        const path = `users/${uid}`;
+        try {
+          await updateDoc(doc(db, 'users', uid), {
+            onboardingCompleted: true,
+            dailyXpGoal: goal,
+            experienceLevel: preferences.experienceLevel,
+            focusTrack: preferences.focusTrack,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, path);
+        }
+
+        await addActivity(uid, 'level', `Meta diária configurada para ${goal} XP.`);
+
+        return storedProfileToUser({
+          ...existing,
+          onboardingCompleted: true,
+          dailyXpGoal: goal,
+          experienceLevel: preferences.experienceLevel,
+          focusTrack: preferences.focusTrack,
+        });
+      },
+
+      async resetDemoData() {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const freshProgress = createInitialProgress(uid);
+
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...freshProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
+        }
+
+        // Delete existing missions/achievements/activities first so claimed terminal locks don't block reset.
+        for (const sub of ['missions', 'achievements', 'activities'] as const) {
+          const path = `users/${uid}/${sub}`;
+          try {
+            const snap = await getDocs(query(collection(db, 'users', uid, sub), where('userId', '==', uid), limit(50)));
+            for (const d of snap.docs) {
+              await deleteDoc(d.ref);
+            }
+          } catch (error) {
+            handleFirestoreError(error, OperationType.DELETE, path);
+          }
+        }
+
+        await seedMissionsAndAchievements(uid);
+        await syncLeaderboardEntry(profile, freshProgress.leagueId, 0, 0, 0);
+        await addActivity(uid, 'level', 'Progresso reiniciado para o Nível 1.');
+      },
+    },
+
+    learning: {
+      async getCourse() {
+        const uid = requireUid();
+        const progress = await readProgress(uid);
+        return buildCourseWithStatus(
+          progress.completedLessonIds ?? [],
+          progress.claimedBonusIds ?? []
+        );
+      },
+
+      async getLessonById(lessonId: string): Promise<Lesson | null> {
+        const course = await this.getCourse();
+        for (const chapter of course.chapters) {
+          for (const unit of chapter.units) {
+            const found = unit.lessons.find((l) => l.id === lessonId);
+            if (found) return found;
+          }
+        }
+        return null;
+      },
+
+      async submitLessonAttempt({ lessonId, answers, durationSeconds }) {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+
+        const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
+        let lesson: Lesson | null = null;
+        for (const ch of course.chapters) {
+          for (const u of ch.units) {
+            const found = u.lessons.find((l) => l.id === lessonId);
+            if (found) lesson = found;
+          }
+        }
+        if (!lesson) {
+          throw new Error('Lição não encontrada.');
+        }
+
+        const correctCount = answers.filter((a: LessonAnswerRecord) => a.isCorrect).length;
+        const wrongCount = answers.filter((a: LessonAnswerRecord) => !a.isCorrect).length;
+        const totalQuestions = Math.max(answers.length, lesson.questions.length, 1);
+        const accuracy = correctCount / totalQuestions;
+        const alreadyDone = progress.completedLessonIds.includes(lessonId);
+        const baseReward = alreadyDone
+          ? Math.max(10, Math.round(lesson.xpReward * 0.4))
+          : lesson.xpReward;
+        const bonusPerfect = accuracy === 1 && wrongCount === 0 ? 10 : 0;
+        const xpEarned =
+          correctCount === 0
+            ? 0
+            : Math.max(5, Math.round(baseReward * accuracy) + bonusPerfect - wrongCount * 5);
+
+        const prevLevel = progress.level;
+        const newTotalXp = progress.totalXp + xpEarned;
+        const newLevel = calculateLevelFromXp(newTotalXp);
+        const leveledUp = newLevel > prevLevel;
+
+        const updatedCompletedIds = alreadyDone
+          ? progress.completedLessonIds
+          : [...progress.completedLessonIds, lessonId];
+
+        const weekdayIdx = getCurrentWeekdayIndex();
+        const updatedWeekDays = [...progress.weekDaysCompleted];
+        const hadStudiedToday = updatedWeekDays[weekdayIdx];
+        updatedWeekDays[weekdayIdx] = true;
+
+        const newStreak = hadStudiedToday
+          ? Math.max(1, progress.streakDays)
+          : progress.streakDays + 1;
+        const newLongest = Math.max(progress.longestStreakDays, newStreak);
+
+        const nextProgress: StoredProgress = {
+          ...progress,
+          userId: uid,
+          level: newLevel,
+          totalXp: newTotalXp,
+          weeklyXp: progress.weeklyXp + xpEarned,
+          todayXp: progress.todayXp + xpEarned,
+          sessionXp: progress.sessionXp + xpEarned,
+          streakDays: newStreak,
+          longestStreakDays: newLongest,
+          completedLessonsCount: progress.completedLessonsCount + 1,
+          learningMinutes: progress.learningMinutes + Math.max(1, Math.round(durationSeconds / 60)),
+          hearts: Math.max(0, progress.hearts - wrongCount),
+          questionsCorrectTotal: progress.questionsCorrectTotal + correctCount,
+          completedLessonIds: updatedCompletedIds.slice(0, 50),
+          weekDaysCompleted: updatedWeekDays,
+          masterySkills: computeMasterySkills(updatedCompletedIds),
+        };
+
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...nextProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        }
+
+        await syncLeaderboardEntry(
+          profile,
+          nextProgress.leagueId,
+          nextProgress.weeklyXp,
+          nextProgress.totalXp,
+          nextProgress.streakDays
+        );
+
+        // Update missions (skip any already claimed due to terminal state lock in rules)
+        try {
+          const missionsSnap = await getDocs(
+            query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(30))
+          );
+          const existingMissions = new Map<string, StoredMission>();
+          for (const d of missionsSnap.docs) {
+            existingMissions.set(d.id, d.data() as StoredMission);
+          }
+
+          for (const def of MISSION_DEFINITIONS) {
+            const current = existingMissions.get(def.id);
+            if (current?.status === 'claimed') continue;
+
+            const newVal = Math.min(
+              def.target,
+              getMissionProgressSnapshot(def.id, nextProgress, current?.progress ?? 0)
+            );
+            const newStatus = computeMissionStatus(newVal, def.target, current?.status ?? 'not_started');
+
+            if (current) {
+              await updateDoc(doc(db, 'users', uid, 'missions', def.id), {
+                progress: newVal,
+                status: newStatus,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              await setDoc(doc(db, 'users', uid, 'missions', def.id), {
+                missionId: def.id,
+                userId: uid,
+                progress: newVal,
+                status: newStatus,
+                updatedAt: serverTimestamp(),
+              });
+            }
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/missions`);
+        }
+
+        // Update achievements
+        const unlockedAchievements: string[] = [];
+        const completedSet = new Set(updatedCompletedIds);
+        try {
+          const achSnap = await getDocs(
+            query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(30))
+          );
+          const existingAch = new Map<string, StoredAchievement>();
+          for (const d of achSnap.docs) {
+            existingAch.set(d.id, d.data() as StoredAchievement);
+          }
+
+          for (const def of ACHIEVEMENT_DEFINITIONS) {
+            const prev = existingAch.get(def.id);
+            let value = prev?.currentProgress ?? 0;
+
+            switch (def.id) {
+              case 'ach-primeiro-passo':
+                value = Math.min(def.target, updatedCompletedIds.length);
+                break;
+              case 'ach-7-dias':
+                value = Math.min(def.target, nextProgress.streakDays);
+                break;
+              case 'ach-mestre-unificacao':
+                value = Math.min(def.target, nextProgress.questionsCorrectTotal);
+                break;
+              case 'ach-1000-xp':
+                value = Math.min(def.target, nextProgress.totalXp);
+                break;
+              case 'ach-zero-backtracking':
+                value = completedSet.has('l-corte') ? 1 : 0;
+                break;
+              case 'ach-lenda-recursao':
+                value = ['l-listas', 'l-recursao'].filter((id) => completedSet.has(id)).length;
+                break;
+              case 'ach-cacador-bugs':
+                value = completedSet.has('l-chefe-backtracking') ? 1 : 0;
+                break;
+              case 'ach-aprendiz-dedicado':
+                value = Math.min(def.target, updatedCompletedIds.length);
+                break;
+              default:
+                break;
+            }
+
+            const isUnlocked = Boolean(prev?.unlocked) || value >= def.target;
+            const currentLevel = isUnlocked ? Math.max(prev?.currentLevel ?? 1, 1) : 1;
+
+            if (isUnlocked && !prev?.unlocked) {
+              unlockedAchievements.push(def.id);
+            }
+
+            const payload: Record<string, unknown> = {
+              achievementId: def.id,
+              userId: uid,
+              unlocked: isUnlocked,
+              currentProgress: value,
+              currentLevel,
+              updatedAt: serverTimestamp(),
+            };
+            const unlockedAt = prev?.unlockedAt ?? (isUnlocked ? new Date().toISOString() : undefined);
+            if (unlockedAt) payload.unlockedAt = unlockedAt;
+
+            if (prev) {
+              await updateDoc(doc(db, 'users', uid, 'achievements', def.id), payload);
+            } else {
+              await setDoc(doc(db, 'users', uid, 'achievements', def.id), payload);
+            }
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/achievements`);
+        }
+
+        await addActivity(uid, 'lesson', `Concluíste "${lesson.title}" (+${xpEarned} XP).`);
+        if (leveledUp) {
+          await addActivity(uid, 'level', `Subiste para o Nível ${newLevel}!`);
+        }
+
+        const nowIso = new Date().toISOString();
+        return {
+          attempt: {
+            id: `att_${Date.now()}`,
+            userId: uid,
+            lessonId,
+            startedAt: new Date(Date.now() - durationSeconds * 1000).toISOString(),
+            completedAt: nowIso,
+            correctCount,
+            totalQuestions,
+            earnedXp: xpEarned,
+            durationSeconds,
+            answers,
+          },
+          stats: storedProgressToStats(nextProgress),
+          xpEarned,
+          leveledUp,
+          unlockedAchievements,
+        };
+      },
+
+      async claimBonusNode(lessonId: string) {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+
+        if (progress.claimedBonusIds.includes(lessonId)) {
+          return { xpEarned: 0, stats: storedProgressToStats(progress) };
+        }
+        if (lessonId === 'l-estrela-1' && !progress.completedLessonIds.includes('l-consultas')) {
+          throw new Error('Conclui primeiro o Nível 2 para desbloquear este desafio estrela.');
+        }
+
+        const xpEarned = 40;
+        const newTotalXp = progress.totalXp + xpEarned;
+        const nextProgress: StoredProgress = {
+          ...progress,
+          level: calculateLevelFromXp(newTotalXp),
+          totalXp: newTotalXp,
+          weeklyXp: progress.weeklyXp + xpEarned,
+          todayXp: progress.todayXp + xpEarned,
+          sessionXp: progress.sessionXp + xpEarned,
+          claimedBonusIds: [...progress.claimedBonusIds, lessonId].slice(0, 20),
+        };
+
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...nextProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        }
+
+        await syncLeaderboardEntry(
+          profile,
+          nextProgress.leagueId,
+          nextProgress.weeklyXp,
+          nextProgress.totalXp,
+          nextProgress.streakDays
+        );
+        await addActivity(uid, 'xp', `Resgataste o Desafio Estrela (+${xpEarned} XP).`);
+
+        return { xpEarned, stats: storedProgressToStats(nextProgress) };
+      },
+
+      async restoreHeart() {
+        const uid = requireUid();
+        const progress = await readProgress(uid);
+        const nextProgress: StoredProgress = {
+          ...progress,
+          hearts: progress.maxHearts,
+        };
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...nextProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        }
+        return storedProgressToStats(nextProgress);
+      },
+    },
+
+    missions: {
+      async getMissions() {
+        const uid = requireUid();
+        const progress = await readProgress(uid);
+        const path = `users/${uid}/missions`;
+        let snap;
+        try {
+          snap = await getDocs(
+            query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(30))
+          );
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+
+        const map = new Map<string, StoredMission>();
+        for (const d of snap.docs) {
+          map.set(d.id, d.data() as StoredMission);
+        }
+
+        const userMissions: UserMission[] = [];
+        for (const def of MISSION_DEFINITIONS) {
+          const rec = map.get(def.id);
+          if (rec?.status === 'claimed') {
+            userMissions.push({
+              missionId: def.id,
+              progress: def.target,
+              status: 'claimed',
+              ...(rec.claimedAt ? { claimedAt: rec.claimedAt } : {}),
+            });
+            continue;
+          }
+          const prevProg = rec?.progress ?? 0;
+          const prevStatus = rec?.status ?? 'not_started';
+          const nextProg = Math.min(
+            def.target,
+            Math.max(prevProg, getMissionProgressSnapshot(def.id, progress, prevProg))
+          );
+          const nextStatus = computeMissionStatus(nextProg, def.target, prevStatus);
+          userMissions.push({ missionId: def.id, progress: nextProg, status: nextStatus });
+
+          if (!rec || rec.progress !== nextProg || rec.status !== nextStatus) {
+            try {
+              if (rec) {
+                await updateDoc(doc(db, 'users', uid, 'missions', def.id), {
+                  progress: nextProg,
+                  status: nextStatus,
+                  updatedAt: serverTimestamp(),
+                });
+              } else {
+                await setDoc(doc(db, 'users', uid, 'missions', def.id), {
+                  missionId: def.id,
+                  userId: uid,
+                  progress: nextProg,
+                  status: nextStatus,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+            } catch (error) {
+              handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions/${def.id}`);
+            }
+          }
+        }
+
+        return { definitions: MISSION_DEFINITIONS, userMissions };
+      },
+
+      async claimMissionReward(missionId: string) {
+        const uid = requireUid();
+        const def = MISSION_DEFINITIONS.find((m) => m.id === missionId);
+        if (!def) {
+          throw new Error('Missão não encontrada.');
+        }
+
+        const missionRef = doc(db, 'users', uid, 'missions', missionId);
+        let missionSnap;
+        try {
+          missionSnap = await getDoc(missionRef);
+        } catch (error) {
+          handleFirestoreError(error, OperationType.GET, `users/${uid}/missions/${missionId}`);
+        }
+
+        const existing = missionSnap.exists() ? (missionSnap.data() as StoredMission) : null;
+        if (existing?.status === 'claimed') {
+          throw new Error('Esta recompensa já foi resgatada.');
+        }
+
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+        const liveProgress = Math.min(
+          def.target,
+          Math.max(
+            existing?.progress ?? 0,
+            getMissionProgressSnapshot(missionId, progress, existing?.progress ?? 0)
+          )
+        );
+
+        if (liveProgress < def.target) {
+          throw new Error('Completa primeiro o objetivo desta missão.');
+        }
+
+        const claimedAt = new Date().toISOString();
+        const payload = {
+          missionId,
+          userId: uid,
+          progress: def.target,
+          status: 'claimed' as const,
+          claimedAt,
+          updatedAt: serverTimestamp(),
+        };
+
+        try {
+          if (existing) {
+            await updateDoc(missionRef, {
+              progress: def.target,
+              status: 'claimed',
+              claimedAt,
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            await setDoc(missionRef, payload);
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions/${missionId}`);
+        }
+
+        const prevLevel = progress.level;
+        const newTotalXp = progress.totalXp + def.xpReward;
+        const newLevel = calculateLevelFromXp(newTotalXp);
+        const leveledUp = newLevel > prevLevel;
+
+        const nextProgress: StoredProgress = {
+          ...progress,
+          level: newLevel,
+          totalXp: newTotalXp,
+          weeklyXp: progress.weeklyXp + def.xpReward,
+          todayXp: progress.todayXp + def.xpReward,
+          sessionXp: progress.sessionXp + def.xpReward,
+        };
+
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...nextProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        }
+
+        await syncLeaderboardEntry(
+          profile,
+          nextProgress.leagueId,
+          nextProgress.weeklyXp,
+          nextProgress.totalXp,
+          nextProgress.streakDays
+        );
+        await addActivity(uid, 'mission', `Missão "${def.title}" concluída (+${def.xpReward} XP).`);
+        if (leveledUp) {
+          await addActivity(uid, 'level', `Subiste para o Nível ${newLevel}!`);
+        }
+
+        return {
+          mission: {
+            missionId,
+            progress: def.target,
+            status: 'claimed',
+            claimedAt,
+          },
+          stats: storedProgressToStats(nextProgress),
+          xpAwarded: def.xpReward,
+          leveledUp,
+        };
+      },
+    },
+
+    achievements: {
+      async getAchievements() {
+        const uid = requireUid();
+        const path = `users/${uid}/achievements`;
+        let snap;
+        try {
+          snap = await getDocs(
+            query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(30))
+          );
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, path);
+        }
+
+        const map = new Map<string, StoredAchievement>();
+        for (const d of snap.docs) {
+          map.set(d.id, d.data() as StoredAchievement);
+        }
+
+        const userAchievements: UserAchievement[] = ACHIEVEMENT_DEFINITIONS.map((def) => {
+          const rec = map.get(def.id);
+          if (rec) {
+            return {
+              achievementId: def.id,
+              unlocked: rec.unlocked,
+              currentProgress: rec.currentProgress,
+              currentLevel: rec.currentLevel,
+              ...(rec.unlockedAt ? { unlockedAt: rec.unlockedAt } : {}),
+            };
+          }
+          return {
+            achievementId: def.id,
+            unlocked: false,
+            currentProgress: 0,
+            currentLevel: 1,
+          };
+        });
+
+        return { definitions: ACHIEVEMENT_DEFINITIONS, userAchievements };
+      },
+    },
+
+    competitions: {
+      async getGlobalLeaderboard(sortBy: RankingMetric) {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+
+        const realEntries: StoredLeaderboardEntry[] = [];
+        try {
+          const snap = await getDocs(query(collection(db, 'leaderboard'), limit(100)));
+          for (const d of snap.docs) {
+            realEntries.push(d.data() as StoredLeaderboardEntry);
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+        }
+
+        const existingMine = realEntries.find((e) => e.userId === uid);
+        const needsSync =
+          !existingMine ||
+          existingMine.totalXp !== progress.totalXp ||
+          existingMine.streakDays !== progress.streakDays ||
+          existingMine.weeklyXp !== progress.weeklyXp ||
+          existingMine.displayName !== profile.displayName ||
+          existingMine.username !== profile.username ||
+          existingMine.avatarKey !== profile.avatarKey ||
+          (existingMine.photoURL ?? '') !== (profile.photoURL ?? '');
+
+        if (needsSync) {
+          await syncLeaderboardEntry(
+            profile,
+            progress.leagueId,
+            progress.weeklyXp,
+            progress.totalXp,
+            progress.streakDays
+          );
+        }
+
+        const byUser = new Map<string, StoredLeaderboardEntry>();
+        for (const entry of realEntries) {
+          if (entry.userId) byUser.set(entry.userId, entry);
+        }
+        byUser.set(uid, {
+          userId: uid,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+          leagueId: progress.leagueId,
+          weeklyXp: progress.weeklyXp,
+          totalXp: progress.totalXp,
+          streakDays: progress.streakDays,
+          updatedAt: new Date().toISOString(),
+        });
+
+        const normalized: GlobalLeaderboardEntry[] = Array.from(byUser.values()).map((entry) => ({
+          userId: entry.userId,
+          displayName: entry.displayName,
+          username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
+          avatarKey: entry.avatarKey,
+          ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+          totalXp:
+            typeof entry.totalXp === 'number'
+              ? Math.max(0, entry.totalXp)
+              : Math.max(0, entry.weeklyXp ?? 0),
+          streakDays: typeof entry.streakDays === 'number' ? Math.max(0, entry.streakDays) : 0,
+          position: 1,
+          isCurrentUser: entry.userId === uid,
+          updatedAt: toIsoString(entry.updatedAt),
+        }));
+
+        normalized.sort((a, b) => {
+          if (sortBy === 'streak') {
+            return (
+              b.streakDays - a.streakDays ||
+              b.totalXp - a.totalXp ||
+              a.userId.localeCompare(b.userId)
+            );
+          }
+          return (
+            b.totalXp - a.totalXp ||
+            b.streakDays - a.streakDays ||
+            a.userId.localeCompare(b.userId)
+          );
+        });
+
+        const ranked = normalized.map((entry, idx) => ({ ...entry, position: idx + 1 }));
+        return {
+          sortBy,
+          entries: ranked,
+          totalUsers: ranked.length,
+          currentUserEntry: ranked.find((e) => e.isCurrentUser) ?? null,
+        };
+      },
+
+      async getActiveCompetition() {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+        const leagueId = progress.leagueId;
+        const _league = getLeagueById(leagueId);
+        void _league;
+        const competition = getCompetitionWindow();
+
+        if (previewEmptyGroup) {
+          const solo: CompetitionParticipant = {
+            userId: uid,
+            displayName: profile.displayName,
+            username: `@${profile.username}`,
+            avatarKey: profile.avatarKey,
+            ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+            weeklyXp: progress.weeklyXp,
+            position: 1,
+            previousPosition: 1,
+            movement: 'same',
+            zone: 'safe',
+            lastActiveAt: new Date().toISOString(),
+            joinedGroupAt: new Date().toISOString(),
+            isCurrentUser: true,
+          };
+          return {
+            competition,
+            group: {
+              id: `grp-${leagueId}-new`,
+              competitionId: competition.id,
+              leagueId,
+              participants: [solo],
+              isNewGroup: true,
+            },
+          };
+        }
+
+        // Load real Firestore participants globally (zero mock peers, zero PII)
+        const realEntries: StoredLeaderboardEntry[] = [];
+        try {
+          const snap = await getDocs(query(collection(db, 'leaderboard'), limit(100)));
+          for (const d of snap.docs) {
+            realEntries.push(d.data() as StoredLeaderboardEntry);
+          }
+        } catch (error) {
+          handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+        }
+
+        const participantMap = new Map<string, CompetitionParticipant>();
+
+        for (const entry of realEntries) {
+          participantMap.set(entry.userId, {
+            userId: entry.userId,
+            displayName: entry.displayName,
+            username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
+            avatarKey: entry.avatarKey,
+            ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+            weeklyXp: entry.totalXp ?? entry.weeklyXp ?? 0,
+            position: 1,
+            previousPosition: 0,
+            movement: 'same',
+            zone: 'safe',
+            lastActiveAt: toIsoString(entry.updatedAt),
+            joinedGroupAt: '2025-01-01T10:00:00.000Z',
+            isCurrentUser: entry.userId === uid,
+          });
+        }
+
+        if (!participantMap.has(uid)) {
+          participantMap.set(uid, {
+            userId: uid,
+            displayName: profile.displayName,
+            username: profile.username.startsWith('@') ? profile.username : `@${profile.username}`,
+            avatarKey: profile.avatarKey,
+            ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+            weeklyXp: progress.totalXp,
+            position: 1,
+            previousPosition: 0,
+            movement: 'same',
+            zone: 'safe',
+            lastActiveAt: new Date().toISOString(),
+            joinedGroupAt: '2025-01-01T10:00:00.000Z',
+            isCurrentUser: true,
+          });
+        }
+
+        const ranked = rankParticipants(Array.from(participantMap.values()), leagueId);
+        const group: CompetitionGroup = {
+          id: 'grp-global',
+          competitionId: competition.id,
+          leagueId,
+          participants: ranked,
+          isNewGroup: false,
+        };
+
+        return { competition, group };
+      },
+
+      async assignNewGroup() {
+        previewEmptyGroup = false;
+        const { group } = await this.getActiveCompetition();
+        return group;
+      },
+
+      async toggleNewGroupPreview(showEmpty: boolean) {
+        previewEmptyGroup = showEmpty;
+        const { group } = await this.getActiveCompetition();
+        return group;
+      },
+
+      async simulateEndOfWeek() {
+        const uid = requireUid();
+        const profile = await readProfile(uid);
+        const progress = await readProgress(uid);
+        const { competition, group } = await this.getActiveCompetition();
+        const currentParticipant = group.participants.find((p) => p.isCurrentUser);
+
+        if (!currentParticipant) {
+          throw new Error('Participante atual não encontrado no grupo.');
+        }
+
+        const resolution = resolveWeeklyCompetition(progress.leagueId, currentParticipant);
+        const nextProgress: StoredProgress = {
+          ...progress,
+          leagueId: resolution.nextLeagueId,
+          weeklyXp: 0,
+        };
+
+        try {
+          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+            ...nextProgress,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (error) {
+          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        }
+
+        await syncLeaderboardEntry(
+          profile,
+          resolution.nextLeagueId,
+          0,
+          nextProgress.totalXp,
+          nextProgress.streakDays
+        );
+
+        const nextLeague = getLeagueById(resolution.nextLeagueId);
+        const outcomeMessage =
+          resolution.outcome === 'promoted'
+            ? `Promovido para a Liga ${nextLeague.name}!`
+            : resolution.outcome === 'demoted'
+            ? `Desceste para a Liga ${nextLeague.name}. Nova semana começou.`
+            : `Mantiveste-te na Liga ${nextLeague.name}.`;
+        await addActivity(uid, 'league', outcomeMessage);
+
+        const nextData = await this.getActiveCompetition();
+        return {
+          resolution,
+          group: nextData.group,
+          competition: { ...competition, status: 'settled' as const },
+        };
+      },
+
+      async sendChallenge(targetUsername: string) {
+        const uid = requireUid();
+        await addActivity(uid, 'league', `Enviaste um desafio amigável a ${targetUsername}.`);
+        return {
+          sent: true,
+          message: `Desafio enviado para ${targetUsername}!`,
+        };
+      },
+    },
+  };
+}

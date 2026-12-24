@@ -1,0 +1,484 @@
+<!DOCTYPE html><html lang="pt-BR" class="scroll-smooth"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapa de Aventura Gamificado — Prolingo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="ee32abbb3146c350===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ground': '#FCFBF8',
+        'surface': '#FFFFFF',
+        'on-surface': '#111827',
+        'on-surface-muted': '#4B5563',
+        'surface-container': '#F3F4F6',
+        'on-surface-container': '#111827',
+        'surface-seafoam': '#FFF7F2',
+        'on-surface-seafoam': '#111827',
+        'surface-sky': '#FFFFFF',
+        'on-surface-sky': '#111827',
+        'surface-butter': '#FFFBEB',
+        'on-surface-butter': '#92400E',
+        'surface-blush': '#FFFFFF',
+        'on-surface-blush': '#111827',
+        'primary': '#C2410C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#FFEDE8',
+        'on-primary-container': '#9A3412',
+        'ink': '#111827',
+        'outline': '#E5E7EB',
+        'outline-subtle': '#F3F4F6',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-gutter': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fredoka"', 'sans-serif'],
+        'headline': ['"Fredoka"', 'sans-serif'],
+        'title': ['"Fredoka"', 'sans-serif'],
+        'body': ['"Nunito"', 'sans-serif'],
+        'label': ['"Nunito"', 'sans-serif'],
+        'code': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.4px', fontWeight: '800' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '800' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+
+    /* Soft floating elevation — zero borders */
+    .float-pill {
+      box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08), 0 2px 6px rgba(17, 24, 39, 0.04);
+    }
+    .float-dock {
+      box-shadow: 0 12px 32px rgba(17, 24, 39, 0.12), 0 2px 8px rgba(17, 24, 39, 0.05);
+    }
+
+    /* Tactile 3D circular nodes */
+    .node-3d-primary {
+      box-shadow: 0 8px 0 #9A3412, 0 16px 32px rgba(194, 65, 12, 0.28);
+    }
+    .node-3d-primary:hover {
+      transform: translateY(-3px) scale(1.03);
+      box-shadow: 0 10px 0 #9A3412, 0 20px 36px rgba(194, 65, 12, 0.34);
+    }
+    .node-3d-primary:active {
+      transform: translateY(4px) scale(0.98);
+      box-shadow: 0 4px 0 #9A3412, 0 8px 16px rgba(194, 65, 12, 0.24);
+    }
+
+    .node-3d-success {
+      box-shadow: 0 6px 0 #166534, 0 12px 24px rgba(21, 128, 61, 0.2);
+    }
+    .node-3d-success:hover {
+      transform: translateY(-2px) scale(1.04);
+    }
+    .node-3d-success:active {
+      transform: translateY(3px) scale(0.97);
+    }
+
+    .node-3d-gold {
+      background: linear-gradient(145deg, #FBBF24, #D97706);
+      box-shadow: 0 6px 0 #B45309, 0 12px 24px rgba(217, 119, 6, 0.25);
+    }
+    .node-3d-gold:hover {
+      transform: translateY(-2px) scale(1.04);
+    }
+    .node-3d-gold:active {
+      transform: translateY(3px) scale(0.97);
+    }
+
+    .node-3d-locked {
+      box-shadow: 0 5px 0 #D1D5DB, 0 8px 18px rgba(17, 24, 39, 0.06);
+    }
+    .node-3d-locked:hover {
+      transform: translateY(-1px);
+    }
+
+    /* Micro-animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.7; }
+      70% { transform: scale(1.22); opacity: 0; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    @keyframes confettiFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(160px) rotate(320deg); opacity: 0; }
+    }
+    .animate-float-slow { animation: floatSlow 3.6s ease-in-out infinite; }
+    .animate-pulse-ring { animation: pulseRing 2.2s cubic-bezier(0.2, 0, 0, 1) infinite; }
+    .confetti-piece { animation: confettiFall 1.4s ease-out forwards; }
+
+    /* Environmental chapter washes — restrained warm off-white */
+    .env-chapter-1 {
+      background-color: #FCFBF8;
+    }
+    .env-chapter-2 {
+      background-color: #FAF7F2;
+    }
+  </style>
+</head>
+<body class="bg-ground text-on-surface font-body min-h-screen relative overflow-x-hidden pb-24">
+
+  <!-- TOP FLOATING HUD (Minimal, airy white pills) -->
+  <div class="fixed top-0 inset-x-0 z-40 pointer-events-none px-lg py-md">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-md">
+
+      <!-- Top-Left: Floating Profile / Avatar Button -->
+      <button type="button" onclick="showToast(&#39;Lucas Silva • Nível 7 em Prolog&#39;)" class="pointer-events-auto float-pill bg-surface border border-outline-subtle rounded-full p-xs pr-md flex items-center gap-sm transition-transform duration-press hover:-translate-y-0.5 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Perfil de Lucas Silva">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAEkY0WK17pNXMFKIMQh_Ab6-u0zyp_cb7idOh3eWuRdCrRreQuNs30nnTxO4HR21v9ieSGXj-k6B-HaY887Za-ZS6hbT35cS-ugi3w17zuHbdwgx70aszNnmHGCXRabsN-FrACss3gbss3-ui7KZ007l8igeinPBAwf0sBX4Y2AnbGBikGJqS3xwX8--yfMdb-jh1E1wbdBE1X2DTwThNGINNcfe2lbyOjhwh42Si-vo3FQwWMCQ" alt="Lucas Silva" class="w-9 h-9 rounded-full object-cover shrink-0" data-stitch-original-src="6df0e20ed0f09dbf===../../images/avatar_lucas.jpg">
+        <div class="flex flex-col items-start text-left">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Lucas</span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">NÍVEL 7</span>
+        </div>
+      </button>
+
+      <!-- Top-Right: Floating Streak, XP & Hearts -->
+      <div class="pointer-events-auto flex items-center gap-sm">
+        <button type="button" onclick="showToast(&#39;Ofensiva de 14 dias! Continue praticando hoje.&#39;)" class="float-pill bg-surface border border-outline-subtle rounded-full px-md py-sm flex items-center gap-xs transition-transform duration-press hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="14 dias de ofensiva">
+          <span class="material-symbols-outlined text-title-lg text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">14</span>
+        </button>
+
+        <button type="button" onclick="showToast(&#39;Você acumulou 2.450 XP em Prolog!&#39;)" class="float-pill bg-surface border border-outline-subtle rounded-full px-md py-sm flex items-center gap-xs transition-transform duration-press hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="2.450 pontos de experiência">
+          <span class="material-symbols-outlined text-title-lg text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bolt</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">2.450 XP</span>
+        </button>
+
+        <button type="button" onclick="showToast(&#39;5 vidas cheias! Erros custam 1 coração.&#39;)" class="float-pill bg-surface border border-outline-subtle rounded-full px-md py-sm flex items-center gap-xs transition-transform duration-press hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="5 vidas restantes">
+          <span class="material-symbols-outlined text-title-lg text-error" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">favorite</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface tabular-nums">5</span>
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- FULL-SCREEN MINIMALIST LEARNING JOURNEY -->
+  <main class="w-full min-h-screen flex flex-col">
+
+    <!-- CHAPTER 1 ENVIRONMENT: Floresta dos Fatos -->
+    <section aria-label="Capítulo 1: Floresta dos Fatos" class="env-chapter-1 relative w-full pt-28 pb-24 overflow-hidden">
+
+      <!-- Chapter 1 Milestone Header (Floating, borderless) -->
+      <div class="relative z-10 max-w-xl mx-auto px-md text-center flex flex-col items-center gap-xs mb-xl">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase px-md py-xs rounded-full bg-surface text-primary float-pill">
+          CAPÍTULO 1 • FLORESTA DOS FATOS
+        </span>
+        <h1 data-design-text-token="display-lg" class="font-display text-display-lg text-ink text-balance">
+          Fatos, Regras &amp; Unificação
+        </h1>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-muted text-pretty">
+          3 de 5 desafios concluídos • <span class="font-code text-code-md text-primary">?- pai(X, ana).</span>
+        </p>
+      </div>
+
+      <!-- Winding Path Container -->
+      <div class="relative z-10 max-w-2xl mx-auto px-md flex flex-col items-center">
+
+        <!-- Continuous Curved SVG Winding Path (Clean minimalist track) -->
+        <svg aria-hidden="true" class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 400 760" preserveAspectRatio="none" fill="none">
+          <path d="M 200 40 C 200 120, 100 130, 110 210 C 120 290, 290 290, 290 370 C 290 450, 120 470, 120 550 C 120 630, 240 650, 240 730" stroke="#E5E7EB" stroke-width="6" stroke-linecap="round"></path>
+          <path d="M 200 40 C 200 120, 100 130, 110 210 C 120 290, 290 290, 290 370" stroke="#FDBA74" stroke-width="6" stroke-linecap="round"></path>
+        </svg>
+
+        <!-- Path Nodes (Distributed along the winding curve) -->
+        <div class="relative z-10 w-full flex flex-col items-center gap-2xl py-md">
+
+          <!-- Node 1: Completed Lesson (Green) -->
+          <div class="flex flex-col items-center gap-sm">
+            <button type="button" onclick="openLessonModal(&#39;Nível 1: Fatos Básicos&#39;, &#39;Concluído • 3 estrelas&#39;, &#39;gato(tom).\ngosta(tom, peixe).&#39;, &#39;Declarações simples que formam a base de conhecimento em Prolog.&#39;, &#39;Praticar Novamente&#39;, false)" class="node-3d-success w-16 h-16 rounded-full bg-success text-on-success flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface" aria-label="Nível 1: Fatos Básicos (Concluído)">
+              <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check</span>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-md py-xs rounded-full bg-surface text-on-surface float-pill">
+              Fatos Básicos
+            </span>
+          </div>
+
+          <!-- Node 2: Completed Lesson (Green) — Offset Left -->
+          <div class="flex flex-col items-center gap-sm -translate-x-24 sm:-translate-x-32">
+            <button type="button" onclick="openLessonModal(&#39;Nível 2: Consultas Simples&#39;, &#39;Concluído • +30 XP&#39;, &#39;?- gosta(tom, peixe).\ntrue.&#39;, &#39;Faça perguntas ao interpretador Prolog usando o operador ?-.&#39;, &#39;Revisar Lição&#39;, false)" class="node-3d-success w-16 h-16 rounded-full bg-success text-on-success flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface" aria-label="Nível 2: Consultas Simples (Concluído)">
+              <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check</span>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-md py-xs rounded-full bg-surface text-on-surface float-pill">
+              Consultas Simples
+            </span>
+          </div>
+
+          <!-- Node 3: Treasure Chest / Challenge Reward (Golden) — Offset Right -->
+          <div class="flex flex-col items-center gap-sm translate-x-24 sm:translate-x-32">
+            <button type="button" onclick="claimChestReward()" class="node-3d-gold w-20 h-20 rounded-full text-on-primary flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface" aria-label="Baú de Recompensa: Desafio da Árvore">
+              <span class="material-symbols-outlined text-headline-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">star</span>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-md py-xs rounded-full bg-surface-butter text-on-surface-butter float-pill">
+              Desafio Estrela • +40 XP
+            </span>
+          </div>
+
+          <!-- Node 4: CURRENT LESSON (Prominent Orange with Glow + Owl Companion) — Offset Left -->
+          <div class="relative flex items-center justify-center -translate-x-12 sm:-translate-x-20">
+            <!-- Small Owl Appearance along the path -->
+            <div class="hidden sm:flex items-center gap-sm bg-surface rounded-2xl p-sm pr-md float-pill absolute left-full ml-lg w-56 animate-float-slow">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Coruja Prolingo" class="w-12 h-12 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface leading-snug">
+                Mais uma lição para dominar unificação!
+              </p>
+            </div>
+
+            <div class="relative flex flex-col items-center gap-sm">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase px-md py-xs rounded-full bg-surface text-primary float-pill animate-float-slow">
+                COMEÇAR AGORA
+              </span>
+
+              <div class="relative flex items-center justify-center">
+                <span aria-hidden="true" class="absolute inset-0 rounded-full bg-primary/30 animate-pulse-ring"></span>
+                <button type="button" onclick="openLessonModal(&#39;Nível 3: Variáveis &amp; Unificação&#39;, &#39;Lição Atual • +25 XP&#39;, &#39;?- pai(X, ana).\nX = joao.&#39;, &#39;Descubra como o Prolog casa variáveis maiúsculas com átomos na base de fatos.&#39;, &#39;Completar Lição&#39;, true)" class="relative z-10 node-3d-primary w-24 h-24 rounded-full bg-primary text-on-primary flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface" aria-label="Nível 3: Variáveis e Unificação (Lição Atual)">
+                  <span class="material-symbols-outlined text-display-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">play_arrow</span>
+                </button>
+              </div>
+
+              <span data-design-text-token="label-lg" class="font-label text-label-lg px-md py-xs rounded-full bg-surface text-on-surface float-pill">
+                Unificação de Variáveis
+              </span>
+            </div>
+          </div>
+
+          <!-- Node 5: Locked Lesson — Offset Right -->
+          <div class="flex flex-col items-center gap-sm translate-x-16 sm:translate-x-24">
+            <button type="button" onclick="openLessonModal(&#39;Nível 4: Regras Compostas&#39;, &#39;Bloqueado • Complete Unificação primeiro&#39;, &#39;irmao(X, Y) :- pai(P, X), pai(P, Y).&#39;, &#39;Combine múltiplos predicados usando vírgula (E lógico) em Prolog.&#39;, &#39;Bloqueado&#39;, false)" class="node-3d-locked w-16 h-16 rounded-full bg-surface text-on-surface-muted flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-surface" aria-label="Nível 4: Regras Compostas (Bloqueado)">
+              <span class="material-symbols-outlined text-headline-md" aria-hidden="true">lock</span>
+            </button>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm px-md py-xs rounded-full bg-surface text-on-surface-muted float-pill">
+              Regras Compostas
+            </span>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 2 ENVIRONMENT: Vale da Recursão -->
+    <section aria-label="Capítulo 2: Vale da Recursão" class="env-chapter-2 relative w-full border-t border-outline pt-20 pb-36 overflow-hidden">
+
+      <!-- Chapter 2 Milestone Header -->
+      <div class="relative z-10 max-w-xl mx-auto px-md text-center flex flex-col items-center gap-xs mb-xl">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase px-md py-xs rounded-full bg-surface border border-outline-subtle text-warning float-pill">
+          CAPÍTULO 2 • VALE DA RECURSÃO
+        </span>
+        <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-ink text-balance">
+          Listas, Recursão &amp; Corte (!)
+        </h2>
+      </div>
+
+      <div class="relative z-10 max-w-2xl mx-auto px-md flex flex-col items-center gap-2xl">
+        <!-- Boss / Chapter Challenge Node -->
+        <div class="flex flex-col items-center gap-sm">
+          <button type="button" onclick="openLessonModal(&#39;Desafio do Capítulo: Detetive de Backtracking&#39;, &#39;Desafio de Chefe • +80 XP&#39;, &#39;?- trace, suspeito(X).&#39;, &#39;Enfrente a árvore de busca completa e domine o rastreamento em Prolog.&#39;, &#39;Desbloquear no Cap. 2&#39;, false)" class="node-3d-locked w-24 h-24 rounded-full bg-surface border border-outline text-warning flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20" aria-label="Desafio de Chefe: Detetive de Backtracking">
+            <span class="material-symbols-outlined text-display-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">emoji_events</span>
+          </button>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg px-md py-xs rounded-full bg-surface border border-outline-subtle text-on-surface float-pill">
+            Chefe: Backtracking (+80 XP)
+          </span>
+        </div>
+
+        <!-- Locked Level 6 -->
+        <div class="flex flex-col items-center gap-sm translate-x-16">
+          <button type="button" onclick="openLessonModal(&#39;Nível 5: Listas [H|T]&#39;, &#39;Bloqueado&#39;, &#39;membro(X, [X|_]).&#39;, &#39;Percorra listas recursivamente separando cabeça e cauda.&#39;, &#39;Bloqueado&#39;, false)" class="node-3d-locked w-16 h-16 rounded-full bg-surface border border-outline text-on-surface-muted flex items-center justify-center transition-all duration-press focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/20" aria-label="Nível 5: Listas H e T (Bloqueado)">
+            <span class="material-symbols-outlined text-headline-md" aria-hidden="true">lock</span>
+          </button>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm px-md py-xs rounded-full bg-surface border border-outline-subtle text-on-surface-muted float-pill">
+            Listas [H|T]
+          </span>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- BOTTOM FLOATING NAVIGATION DOCK (Minimal Apple-inspired pill) -->
+  <nav aria-label="Navegação flutuante" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 float-dock bg-surface border border-outline-subtle rounded-full px-lg py-sm flex items-center gap-lg">
+    <a href="#mapa" aria-current="page" class="flex items-center gap-xs px-md py-xs rounded-full bg-primary-container text-primary transition-transform hover:scale-105">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">route</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Mapa</span>
+    </a>
+    <a href="#ligas" onclick="showToast(&#39;Liga Ouro: Você está em 2º lugar!&#39;)" class="flex items-center gap-xs px-sm py-xs rounded-full text-on-surface-muted hover:text-on-surface transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">emoji_events</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Ligas</span>
+    </a>
+    <a href="#missoes" onclick="showToast(&#39;Missão Diária: 2/3 unificações completas!&#39;)" class="flex items-center gap-xs px-sm py-xs rounded-full text-on-surface-muted hover:text-on-surface transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">military_tech</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Missões</span>
+    </a>
+    <a href="#perfil" onclick="showToast(&#39;Abrindo Perfil de Lucas Silva&#39;)" class="flex items-center gap-xs px-sm py-xs rounded-full text-on-surface-muted hover:text-on-surface transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Perfil</span>
+    </a>
+  </nav>
+
+  <!-- INTERACTIVE LESSON / REWARD MODAL -->
+  <div id="lesson-modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-title" class="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-md">
+    <div class="bg-surface text-on-surface rounded-xl p-lg max-w-md w-full float-dock flex flex-col gap-md">
+      <div class="flex items-start justify-between gap-md">
+        <div>
+          <span id="modal-meta" data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-primary"></span>
+          <h3 id="modal-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface"></h3>
+        </div>
+        <button type="button" onclick="closeLessonModal()" aria-label="Fechar" class="w-8 h-8 rounded-full bg-surface-seafoam flex items-center justify-center hover:bg-surface-butter">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <pre id="modal-code" data-design-text-token="code-md" class="font-code text-code-md bg-surface-seafoam text-on-surface rounded-md p-md overflow-x-auto"></pre>
+      <p id="modal-desc" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted"></p>
+      <button id="modal-cta" type="button" onclick="triggerLessonAction()" class="node-3d-primary bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-lg w-full transition-transform">
+        <span id="modal-cta-label" data-design-text-token="label-lg"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- CONFETTI CELEBRATION OVERLAY -->
+  <div id="confetti-layer" hidden aria-hidden="true" class="fixed inset-0 z-50 pointer-events-none flex items-start justify-center overflow-hidden"></div>
+
+  <!-- TOAST -->
+  <div id="toast" hidden role="status" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-ink text-surface rounded-full px-lg py-sm float-dock flex items-center gap-sm">
+    <span class="material-symbols-outlined text-title-lg text-surface" aria-hidden="true">auto_awesome</span>
+    <span id="toast-message" data-design-text-token="body-md" class="font-body text-body-md"></span>
+  </div>
+
+  <script>
+    const owlMessages = [
+      'Vamos continuar! Falta só 1 lição!',
+      'Você está mandando muito bem!',
+      'Dica: variáveis em Prolog começam com MAIÚSCULA!',
+      'Sua ofensiva de 14 dias está incrível!'
+    ];
+    let owlIndex = 0;
+
+    function cycleOwlMessage() {
+      owlIndex = (owlIndex + 1) % owlMessages.length;
+      document.getElementById('owl-bubble-text').textContent = owlMessages[owlIndex];
+    }
+
+    let canCelebrate = false;
+    let currentTitle = '';
+
+    function openLessonModal(title, meta, code, desc, ctaLabel, celebrate) {
+      currentTitle = title;
+      canCelebrate = celebrate;
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-meta').textContent = meta;
+      document.getElementById('modal-code').textContent = code;
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('modal-cta-label').textContent = ctaLabel;
+      document.getElementById('lesson-modal').hidden = false;
+    }
+
+    function closeLessonModal() {
+      document.getElementById('lesson-modal').hidden = true;
+    }
+
+    function triggerLessonAction() {
+      closeLessonModal();
+      if (canCelebrate) {
+        launchConfetti();
+        showToast('Lição concluída! +25 XP ganhos!');
+        document.getElementById('owl-bubble-text').textContent = 'Parabéns! Você mandou super bem!';
+      } else {
+        showToast('Abrindo: ' + currentTitle);
+      }
+    }
+
+    function claimChestReward() {
+      launchConfetti();
+      showToast('Baú aberto! +40 XP de bônus!');
+      document.getElementById('owl-bubble-text').textContent = 'Uhuu! Recompensa desbloqueada!';
+    }
+
+    function launchConfetti() {
+      const layer = document.getElementById('confetti-layer');
+      layer.innerHTML = '';
+      layer.hidden = false;
+      const colors = ['#C2410C', '#FBBF24', '#15803D', '#FB923C'];
+      for (let i = 0; i < 18; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'confetti-piece w-3 h-3 rounded-full mx-xs';
+        dot.style.backgroundColor = colors[i % colors.length];
+        dot.style.animationDelay = (i * 0.04) + 's';
+        layer.appendChild(dot);
+      }
+      setTimeout(() => { layer.hidden = true; }, 1600);
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+    }
+  </script>
+
+
+</body></html>

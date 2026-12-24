@@ -1,0 +1,363 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile storing account preferences and PII (email). Strictly owner-readable and owner-writable.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "avatarKey": {
+          "type": "string",
+          "enum": ["lucas", "karenm", "owl", "morcela", "google"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "onboardingCompleted": {
+          "type": "boolean"
+        },
+        "dailyXpGoal": {
+          "type": "integer"
+        },
+        "experienceLevel": {
+          "type": "string",
+          "enum": ["beginner", "intermediate", "advanced"]
+        },
+        "focusTrack": {
+          "type": "string",
+          "enum": ["fundamentals", "logic_puzzles", "academic"]
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "username",
+        "email",
+        "avatarKey",
+        "joinedAt",
+        "onboardingCompleted",
+        "dailyXpGoal",
+        "experienceLevel",
+        "focusTrack",
+        "notificationsEnabled",
+        "soundEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Compact user learning stats, XP, streak, completed lesson IDs, claimed bonuses, and division state.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "level": {
+          "type": "integer"
+        },
+        "totalXp": {
+          "type": "integer"
+        },
+        "weeklyXp": {
+          "type": "integer"
+        },
+        "todayXp": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "longestStreakDays": {
+          "type": "integer"
+        },
+        "completedLessonsCount": {
+          "type": "integer"
+        },
+        "learningMinutes": {
+          "type": "integer"
+        },
+        "hearts": {
+          "type": "integer"
+        },
+        "maxHearts": {
+          "type": "integer"
+        },
+        "questionsCorrectTotal": {
+          "type": "integer"
+        },
+        "sessionXp": {
+          "type": "integer"
+        },
+        "completedLessonIds": {
+          "type": "array"
+        },
+        "claimedBonusIds": {
+          "type": "array"
+        },
+        "weekDaysCompleted": {
+          "type": "array"
+        },
+        "masterySkills": {
+          "type": "array"
+        },
+        "leagueId": {
+          "type": "string",
+          "enum": ["bronze", "prata", "ouro", "platina", "esmeralda", "diamante", "mestre", "lenda"]
+        },
+        "seasonLabel": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "level",
+        "totalXp",
+        "weeklyXp",
+        "todayXp",
+        "streakDays",
+        "longestStreakDays",
+        "completedLessonsCount",
+        "learningMinutes",
+        "hearts",
+        "maxHearts",
+        "questionsCorrectTotal",
+        "sessionXp",
+        "completedLessonIds",
+        "claimedBonusIds",
+        "weekDaysCompleted",
+        "masterySkills",
+        "leagueId",
+        "seasonLabel",
+        "updatedAt"
+      ]
+    },
+    "UserMissionRecord": {
+      "title": "UserMissionRecord",
+      "description": "Tracks user progress and reward claim status for a specific mission.",
+      "type": "object",
+      "properties": {
+        "missionId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "progress": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_started", "in_progress", "claimable", "claimed"]
+        },
+        "claimedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["missionId", "userId", "progress", "status", "updatedAt"]
+    },
+    "UserAchievementRecord": {
+      "title": "UserAchievementRecord",
+      "description": "Tracks unlock status and level progress for a specific achievement.",
+      "type": "object",
+      "properties": {
+        "achievementId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unlocked": {
+          "type": "boolean"
+        },
+        "currentProgress": {
+          "type": "integer"
+        },
+        "currentLevel": {
+          "type": "integer"
+        },
+        "unlockedAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["achievementId", "userId", "unlocked", "currentProgress", "currentLevel", "updatedAt"]
+    },
+    "UserActivityRecord": {
+      "title": "UserActivityRecord",
+      "description": "Immutable recent activity event owned by a user.",
+      "type": "object",
+      "properties": {
+        "activityId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["lesson", "xp", "level", "achievement", "mission", "league"]
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["activityId", "userId", "kind", "message", "createdAt"]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public global ranking summary containing ZERO PII (no email or location).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "avatarKey": {
+          "type": "string",
+          "enum": ["lucas", "karenm", "owl", "morcela", "google"]
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "leagueId": {
+          "type": "string",
+          "enum": ["bronze", "prata", "ouro", "platina", "esmeralda", "diamante", "mestre", "lenda"]
+        },
+        "weeklyXp": {
+          "type": "integer"
+        },
+        "totalXp": {
+          "type": "integer"
+        },
+        "streakDays": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "username",
+        "avatarKey",
+        "leagueId",
+        "weeklyXp",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents (contains email PII, owner-only access)."
+    },
+    "/users/{userId}/progress/{docId}": {
+      "schema": { "$ref": "#/entities/UserProgress" },
+      "description": "Owner-only learning progress, stats, completed lessons, and division summary."
+    },
+    "/users/{userId}/missions/{missionId}": {
+      "schema": { "$ref": "#/entities/UserMissionRecord" },
+      "description": "Owner-only mission progress and reward claim tracking."
+    },
+    "/users/{userId}/achievements/{achievementId}": {
+      "schema": { "$ref": "#/entities/UserAchievementRecord" },
+      "description": "Owner-only achievement unlock and progress records."
+    },
+    "/users/{userId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/UserActivityRecord" },
+      "description": "Owner-only recent learning activity log."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "Non-PII global ranking entries sorted by totalXp or streakDays."
+    }
+  }
+}

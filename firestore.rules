@@ -1,0 +1,270 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helper primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    function isOwner(userId) { return isVerified() && request.auth.uid == userId; }
+
+    function isValidLeagueId(leagueId) {
+      return leagueId in ['bronze', 'prata', 'ouro', 'platina', 'esmeralda', 'diamante', 'mestre', 'lenda'];
+    }
+
+    function isValidAvatarKey(avatarKey) {
+      return avatarKey in ['lucas', 'karenm', 'owl', 'morcela', 'google'];
+    }
+
+    function isValidOptionalPhoto(data) {
+      return !('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'displayName', 'username', 'email', 'avatarKey', 'joinedAt',
+          'onboardingCompleted', 'dailyXpGoal', 'experienceLevel', 'focusTrack',
+          'notificationsEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'displayName', 'username', 'email', 'photoURL', 'avatarKey', 'joinedAt',
+          'onboardingCompleted', 'dailyXpGoal', 'experienceLevel', 'focusTrack',
+          'notificationsEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-z0-9_]+$')
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && isValidOptionalPhoto(data)
+        && isValidAvatarKey(data.avatarKey)
+        && data.joinedAt is string && data.joinedAt.size() <= 40
+        && data.onboardingCompleted is bool
+        && data.dailyXpGoal is int && data.dailyXpGoal >= 10 && data.dailyXpGoal <= 500
+        && data.experienceLevel in ['beginner', 'intermediate', 'advanced']
+        && data.focusTrack in ['fundamentals', 'logic_puzzles', 'academic']
+        && data.notificationsEnabled is bool
+        && data.soundEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserProgress(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'level', 'totalXp', 'weeklyXp', 'todayXp', 'streakDays',
+          'longestStreakDays', 'completedLessonsCount', 'learningMinutes',
+          'hearts', 'maxHearts', 'questionsCorrectTotal', 'sessionXp',
+          'completedLessonIds', 'claimedBonusIds', 'weekDaysCompleted',
+          'masterySkills', 'leagueId', 'seasonLabel', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'level', 'totalXp', 'weeklyXp', 'todayXp', 'streakDays',
+          'longestStreakDays', 'completedLessonsCount', 'learningMinutes',
+          'hearts', 'maxHearts', 'questionsCorrectTotal', 'sessionXp',
+          'completedLessonIds', 'claimedBonusIds', 'weekDaysCompleted',
+          'masterySkills', 'leagueId', 'seasonLabel', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.level is int && data.level >= 1 && data.level <= 200
+        && data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000
+        && data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 1000000
+        && data.todayXp is int && data.todayXp >= 0 && data.todayXp <= 100000
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000
+        && data.longestStreakDays is int && data.longestStreakDays >= 0 && data.longestStreakDays <= 10000
+        && data.completedLessonsCount is int && data.completedLessonsCount >= 0 && data.completedLessonsCount <= 5000
+        && data.learningMinutes is int && data.learningMinutes >= 0 && data.learningMinutes <= 1000000
+        && data.hearts is int && data.hearts >= 0 && data.hearts <= 10
+        && data.maxHearts is int && data.maxHearts >= 1 && data.maxHearts <= 10
+        && data.questionsCorrectTotal is int && data.questionsCorrectTotal >= 0 && data.questionsCorrectTotal <= 100000
+        && data.sessionXp is int && data.sessionXp >= 0 && data.sessionXp <= 100000
+        && data.completedLessonIds is list && data.completedLessonIds.size() <= 50
+        && (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string)
+        && data.claimedBonusIds is list && data.claimedBonusIds.size() <= 20
+        && (data.claimedBonusIds.size() == 0 || data.claimedBonusIds[0] is string)
+        && data.weekDaysCompleted is list && data.weekDaysCompleted.size() == 7
+        && data.weekDaysCompleted[0] is bool
+        && data.masterySkills is list && data.masterySkills.size() <= 10
+        && (data.masterySkills.size() == 0 || data.masterySkills[0] is map)
+        && isValidLeagueId(data.leagueId)
+        && data.seasonLabel is string && data.seasonLabel.size() >= 1 && data.seasonLabel.size() <= 40
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMissionRecord(data, userId, missionId) {
+      return data.keys().hasAll(['missionId', 'userId', 'progress', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['missionId', 'userId', 'progress', 'status', 'claimedAt', 'updatedAt'])
+        && data.missionId == missionId
+        && data.userId == userId
+        && data.progress is int && data.progress >= 0 && data.progress <= 100000
+        && data.status in ['not_started', 'in_progress', 'claimable', 'claimed']
+        && (!('claimedAt' in data) || (data.claimedAt is string && data.claimedAt.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAchievementRecord(data, userId, achievementId) {
+      return data.keys().hasAll(['achievementId', 'userId', 'unlocked', 'currentProgress', 'currentLevel', 'updatedAt'])
+        && data.keys().hasOnly(['achievementId', 'userId', 'unlocked', 'currentProgress', 'currentLevel', 'unlockedAt', 'updatedAt'])
+        && data.achievementId == achievementId
+        && data.userId == userId
+        && data.unlocked is bool
+        && data.currentProgress is int && data.currentProgress >= 0 && data.currentProgress <= 1000000
+        && data.currentLevel is int && data.currentLevel >= 1 && data.currentLevel <= 10
+        && (!('unlockedAt' in data) || (data.unlockedAt is string && data.unlockedAt.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityRecord(data, userId, activityId) {
+      return data.keys().hasAll(['activityId', 'userId', 'kind', 'message', 'createdAt'])
+        && data.keys().hasOnly(['activityId', 'userId', 'kind', 'message', 'createdAt'])
+        && data.activityId == activityId
+        && data.userId == userId
+        && data.kind in ['lesson', 'xp', 'level', 'achievement', 'mission', 'league']
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll(['userId', 'displayName', 'username', 'avatarKey', 'leagueId', 'weeklyXp', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'username', 'avatarKey', 'photoURL', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'])
+        && data.userId == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-z0-9_]+$')
+        && isValidAvatarKey(data.avatarKey)
+        && isValidOptionalPhoto(data)
+        && isValidLeagueId(data.leagueId)
+        && data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 1000000
+        && (!('totalXp' in data) || (data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000))
+        && (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000))
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. Private User Profile (PII isolated: owner-only read/write)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'username', 'avatarKey', 'photoURL', 'dailyXpGoal',
+            'notificationsEnabled', 'soundEnabled', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'onboardingCompleted', 'dailyXpGoal', 'experienceLevel', 'focusTrack', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      // 2. Learning Progress Summary (owner-only)
+      match /progress/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && docId == 'summary'
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidUserProgress(incoming(), userId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId)
+          && isOwner(userId)
+          && docId == 'summary'
+          && isValidUserProgress(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'level', 'totalXp', 'weeklyXp', 'todayXp', 'streakDays',
+            'longestStreakDays', 'completedLessonsCount', 'learningMinutes',
+            'hearts', 'maxHearts', 'questionsCorrectTotal', 'sessionXp',
+            'completedLessonIds', 'claimedBonusIds', 'weekDaysCompleted',
+            'masterySkills', 'leagueId', 'seasonLabel', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // 3. Missions (owner-only, terminal state lock on claimed)
+      match /missions/{missionId} {
+        allow get: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(missionId)
+          && isOwner(userId)
+          && isValidMissionRecord(incoming(), userId, missionId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(missionId)
+          && isOwner(userId)
+          && isValidMissionRecord(incoming(), userId, missionId)
+          && incoming().userId == existing().userId
+          && incoming().missionId == existing().missionId
+          && incoming().updatedAt == request.time
+          && existing().status != 'claimed'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['progress', 'status', 'claimedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(missionId) && isOwner(userId);
+      }
+
+      // 4. Achievements (owner-only)
+      match /achievements/{achievementId} {
+        allow get: if isValidId(userId) && isValidId(achievementId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(achievementId)
+          && isOwner(userId)
+          && isValidAchievementRecord(incoming(), userId, achievementId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(achievementId)
+          && isOwner(userId)
+          && isValidAchievementRecord(incoming(), userId, achievementId)
+          && incoming().userId == existing().userId
+          && incoming().achievementId == existing().achievementId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['unlocked', 'currentProgress', 'currentLevel', 'unlockedAt', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(achievementId) && isOwner(userId);
+      }
+
+      // 5. Recent Activity Log (owner-only, immutable entries)
+      match /activities/{activityId} {
+        allow get: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(activityId)
+          && isOwner(userId)
+          && isValidActivityRecord(incoming(), userId, activityId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+      }
+    }
+
+    // 6. Public Non-PII Global Leaderboard (zero email/PII)
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'username', 'avatarKey', 'photoURL', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

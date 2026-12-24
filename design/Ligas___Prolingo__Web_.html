@@ -1,0 +1,386 @@
+<!DOCTYPE html><html lang="pt-PT"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ligas — Prolingo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="ee32abbb3146c350===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ground': '#FCFBF8',
+        'surface': '#FFFFFF',
+        'on-surface': '#111827',
+        'on-surface-muted': '#4B5563',
+        'surface-container': '#F3F4F6',
+        'on-surface-container': '#111827',
+        'surface-seafoam': '#FFF7F2',
+        'on-surface-seafoam': '#111827',
+        'surface-sky': '#FFFFFF',
+        'on-surface-sky': '#111827',
+        'surface-butter': '#FFFBEB',
+        'on-surface-butter': '#92400E',
+        'surface-blush': '#FFFFFF',
+        'on-surface-blush': '#111827',
+        'primary': '#C2410C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#FFEDE8',
+        'on-primary-container': '#9A3412',
+        'ink': '#111827',
+        'outline': '#E5E7EB',
+        'outline-subtle': '#F3F4F6',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-gutter': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fredoka"', 'sans-serif'],
+        'headline': ['"Fredoka"', 'sans-serif'],
+        'title': ['"Fredoka"', 'sans-serif'],
+        'body': ['"Nunito"', 'sans-serif'],
+        'label': ['"Nunito"', 'sans-serif'],
+        'code': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.4px', fontWeight: '800' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '800' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .float-surface {
+      box-shadow: 0 12px 32px rgba(17, 24, 39, 0.05), 0 2px 8px rgba(17, 24, 39, 0.03);
+    }
+    .float-dock {
+      box-shadow: 0 16px 40px rgba(17, 24, 39, 0.08), 0 4px 12px rgba(17, 24, 39, 0.04);
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-ground text-on-surface font-body min-h-screen flex flex-col pb-36">
+
+  <!-- Minimal Top Header -->
+  <header class="w-full max-w-2xl mx-auto px-lg pt-lg pb-md flex items-center justify-between gap-md">
+    <div class="flex items-center gap-md min-w-0">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Logótipo Prolingo" class="w-9 h-9 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+      <div class="flex flex-col min-w-0">
+        <h1 data-design-text-token="headline-md" class="font-headline text-headline-md text-ink">Ligas</h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Sobe no ranking e conquista o teu lugar.</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-xs shrink-0">
+      <div class="bg-surface float-surface rounded-full px-sm py-xs flex items-center gap-xs">
+        <span class="material-symbols-outlined text-body-lg text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink">Ouro</span>
+      </div>
+      <div class="bg-surface float-surface rounded-full px-sm py-xs flex items-center gap-xs">
+        <span class="material-symbols-outlined text-body-lg text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bolt</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink tabular-nums">420 XP</span>
+      </div>
+      <div class="bg-surface float-surface rounded-full px-sm py-xs flex items-center gap-xs">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">#7</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Centered Comfortable Max-Width Container -->
+  <main class="w-full max-w-2xl mx-auto px-lg flex flex-col gap-xl">
+
+    <!-- 1. Division Progression (8 Divisions, Horizontal Scroll anchored on Ouro) -->
+    <section aria-label="Progressão de divisões" class="bg-surface rounded-2xl float-surface p-lg flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-md">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted">8 Divisões Competitivas</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Próxima meta: Platina</span>
+      </div>
+
+      <div id="divisions-scroll" class="flex items-center gap-lg overflow-x-auto no-scrollbar py-xs px-xs snap-x snap-mandatory scroll-smooth">
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #FEF3C7; color: #B45309;">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">shield</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Bronze</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #F1F5F9; color: #64748B;">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">shield</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Prata</span>
+        </div>
+
+        <div id="current-division" class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full ring-2 ring-primary ring-offset-2 flex items-center justify-center" style="background-color: #FFFBEB; color: #D97706;">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink">Ouro</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #E2E8F0; color: #475569;">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">verified</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Platina</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #ECFDF5; color: #15803D;">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">diamond</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Esmeralda</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #E0F2FE; color: #0284C7;">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">hexagon</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Diamante</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #F3E8FF; color: #7E22CE;">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">military_tech</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Mestre</span>
+        </div>
+
+        <div class="flex flex-col items-center gap-xs shrink-0 snap-center min-w-[68px]">
+          <div class="w-10 h-10 rounded-full flex items-center justify-center" style="background-color: #FFEDE8; color: #C2410C;">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">local_fire_department</span>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Lenda</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Current League Summary -->
+    <section aria-label="Liga atual" class="bg-surface rounded-2xl float-surface p-xl flex items-center justify-between gap-md">
+      <div class="flex items-center gap-md min-w-0">
+        <div class="w-12 h-12 rounded-full flex items-center justify-center shrink-0" style="background-color: #FFFBEB; color: #D97706;">
+          <span class="material-symbols-outlined text-headline-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+        </div>
+        <div class="flex flex-col gap-xs min-w-0">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-primary">DIVISÃO OURO</span>
+          <h2 data-design-text-token="title-lg" class="font-title text-title-lg text-ink">Estás a competir com outros 19 estudantes.</h2>
+          <div class="flex flex-wrap items-center gap-md pt-xs">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">20 participantes</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">Termina em 2d 14h</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink tabular-nums">420 XP esta semana</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" id="toggle-state-btn" onclick="toggleLeagueState()" class="text-primary font-label text-label-sm hover:opacity-80 shrink-0">
+        Estado: Novo grupo
+      </button>
+    </section>
+
+    <!-- 3. Weekly Leaderboard (20 Participants with Promotion, Safe, Demotion Zones) -->
+    <section id="leaderboard-section" aria-labelledby="tabela-heading" class="flex flex-col gap-md">
+      <div class="flex items-center justify-between px-xs">
+        <h2 id="tabela-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-ink">Grupo Semanal</h2>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">XP ganho esta semana</span>
+      </div>
+
+      <div id="leaderboard-list" class="bg-surface rounded-2xl float-surface overflow-hidden divide-y divide-outline">
+        <!-- Populated cleanly with 20 participants + 3 zone headers -->
+      </div>
+    </section>
+
+    <!-- Empty & New Group State (toggled via button) -->
+    <section id="empty-group-section" hidden aria-label="Novo grupo semanal" class="bg-surface rounded-2xl float-surface p-xl flex flex-col items-center text-center gap-md">
+      <div class="w-16 h-16 rounded-full bg-surface-butter p-xs float-surface flex items-center justify-center">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Coruja Prolingo" class="w-full h-full rounded-full object-cover" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+      </div>
+      <div class="flex flex-col gap-xs max-w-sm">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-ink">A tua primeira liga está prestes a começar!</h2>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Vamos encontrar os teus próximos adversários.</p>
+      </div>
+      <button type="button" onclick="toggleLeagueState()" class="bg-primary text-on-primary rounded-full px-lg py-sm font-label text-label-lg">
+        Voltar ao grupo atual
+      </button>
+    </section>
+
+    <!-- 4. Next Competition Info -->
+    <section aria-label="Próxima competição" class="bg-surface rounded-2xl float-surface px-xl py-lg flex items-center justify-between gap-md">
+      <div class="flex items-center gap-md min-w-0">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Coruja Prolingo" class="w-9 h-9 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+          Quando a competição terminar, os melhores avançam para a próxima divisão.
+        </p>
+      </div>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">2d 14h 18m</span>
+    </section>
+
+  </main>
+
+  <!-- Sticky Current User Position Indicator -->
+  <div class="fixed bottom-20 left-1/2 -translate-x-1/2 z-30 bg-surface/95 backdrop-blur-md border border-outline-subtle float-dock rounded-full px-lg py-xs flex items-center gap-md">
+    <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">A tua posição: #7</span>
+    <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">420 XP esta semana</span>
+  </div>
+
+  <!-- Discreet Floating Bottom Navigation -->
+  <nav aria-label="Navegação principal" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-surface/95 backdrop-blur-md border border-outline-subtle float-dock rounded-full px-xl py-sm flex items-center gap-xl">
+    <a href="#mapa" class="flex flex-col items-center gap-xs text-on-surface-muted hover:text-ink transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">map</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Mapa</span>
+    </a>
+    <a href="#ligas" aria-current="page" class="flex flex-col items-center gap-xs text-primary">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">emoji_events</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Ligas</span>
+    </a>
+    <a href="#missoes" class="flex flex-col items-center gap-xs text-on-surface-muted hover:text-ink transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">flag</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Missões</span>
+    </a>
+    <a href="#perfil" class="flex flex-col items-center gap-xs text-on-surface-muted hover:text-ink transition-colors">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Perfil</span>
+    </a>
+  </nav>
+
+  <script data-stitch-original-script="0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||6df0e20ed0f09dbf===../../images/avatar_lucas.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg|||c23d025ca44d1872===../../images/avatar_inspector.jpg|||1de80b9a5cb9cec3===../../images/avatar_morcela.jpg|||0a85bc938be4df7f===../../images/avatar_karenm.jpg">
+    const participants = [
+      { pos: 1, name: '@karenm', xp: 680, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 2, name: '@inspector', xp: 620, move: 'same', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 3, name: '@morcela', xp: 590, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 4, name: '@diogoprolog', xp: 510, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 5, name: '@ines_logic', xp: 480, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 6, name: '@tiago_dev', xp: 445, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 7, name: '@lucassilva (Tu)', xp: 420, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrAEkY0WK17pNXMFKIMQh_Ab6-u0zyp_cb7idOh3eWuRdCrRreQuNs30nnTxO4HR21v9ieSGXj-k6B-HaY887Za-ZS6hbT35cS-ugi3w17zuHbdwgx70aszNnmHGCXRabsN-FrACss3gbss3-ui7KZ007l8igeinPBAwf0sBX4Y2AnbGBikGJqS3xwX8--yfMdb-jh1E1wbdBE1X2DTwThNGINNcfe2lbyOjhwh42Si-vo3FQwWMCQ', isMe: true },
+      { pos: 8, name: '@sofia_m', xp: 390, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 9, name: '@ricardo_pl', xp: 375, move: 'same', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 10, name: '@beatriz_ai', xp: 350, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 11, name: '@miguel_code', xp: 330, move: 'same', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 12, name: '@ana_prolog', xp: 310, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 13, name: '@joao_logic', xp: 295, move: 'up', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 14, name: '@clara_dev', xp: 270, move: 'same', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 15, name: '@nuno_silva', xp: 250, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 16, name: '@pedro_ai', xp: 210, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 17, name: '@marta_l', xp: 185, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' },
+      { pos: 18, name: '@hugo_pt', xp: 160, move: 'same', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI' },
+      { pos: 19, name: '@catarina_r', xp: 120, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw' },
+      { pos: 20, name: '@vasco_m', xp: 90, move: 'down', avatar: 'https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg' }
+    ];
+
+    function renderLeaderboard() {
+      const container = document.getElementById('leaderboard-list');
+      let html = '';
+
+      const zoneHeader = (label, detail, colorClass, bgClass, icon) => `
+        <div class="px-lg py-xs ${bgClass} flex items-center justify-between gap-sm">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase ${colorClass} flex items-center gap-xs">
+            ${icon ? `<span class="material-symbols-outlined text-body-lg" aria-hidden="true">${icon}</span>` : ''}
+            ${label}
+          </span>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm ${colorClass}">${detail}</span>
+        </div>
+      `;
+
+      participants.forEach(p => {
+        if (p.pos === 1) html += zoneHeader('Zona de Promoção', 'Top 5 sobem para Platina', 'text-success', 'bg-surface-seafoam', 'arrow_upward');
+        if (p.pos === 6) html += zoneHeader('Zona Segura', '#6 – #15 mantêm-se em Ouro', 'text-on-surface-muted', 'bg-surface-container', '');
+        if (p.pos === 16) html += zoneHeader('Zona de Despromoção', 'Últimos 5 descem para Prata', 'text-error', 'bg-surface-container', 'arrow_downward');
+
+        const rowBg = p.isMe ? 'bg-primary-container' : '';
+        const posColor = p.pos === 1 ? 'text-warning' : p.pos === 2 ? 'text-on-surface-muted' : p.pos === 3 ? 'text-primary' : p.isMe ? 'text-primary' : 'text-on-surface-muted';
+        const ringClass = p.pos === 1 ? 'ring-2 ring-warning' : p.pos === 2 ? 'ring-2 ring-outline' : p.pos === 3 ? 'ring-2 ring-primary' : p.isMe ? 'ring-2 ring-primary' : '';
+        const moveIcon = p.move === 'up'
+          ? '<span class="material-symbols-outlined text-body-lg text-success" aria-hidden="true">arrow_upward</span>'
+          : p.move === 'down'
+          ? '<span class="material-symbols-outlined text-body-lg text-error" aria-hidden="true">arrow_downward</span>'
+          : '<span class="material-symbols-outlined text-body-lg text-on-surface-muted" aria-hidden="true">remove</span>';
+
+        html += `
+          <div class="px-lg py-md ${rowBg} flex items-center justify-between gap-md">
+            <div class="flex items-center gap-md min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg ${posColor} w-6 text-center tabular-nums shrink-0">${p.pos}</span>
+              <img src="${p.avatar}" alt="${p.name}" class="w-9 h-9 rounded-full object-cover ${ringClass} shrink-0" />
+              <span data-design-text-token="${p.isMe ? 'label-lg' : 'body-md'}" class="${p.isMe ? 'font-label text-label-lg text-on-primary-container' : 'font-body text-body-md text-ink'} truncate">${p.name}</span>
+            </div>
+            <div class="flex items-center gap-md shrink-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg ${p.isMe ? 'text-primary' : 'text-ink'} tabular-nums">${p.xp} XP</span>
+              ${moveIcon}
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = html;
+    }
+
+    let showingEmpty = false;
+    function toggleLeagueState() {
+      showingEmpty = !showingEmpty;
+      document.getElementById('leaderboard-section').hidden = showingEmpty;
+      document.getElementById('empty-group-section').hidden = !showingEmpty;
+      document.getElementById('toggle-state-btn').textContent = showingEmpty ? 'Ver grupo atual' : 'Estado: Novo grupo';
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderLeaderboard();
+      const current = document.getElementById('current-division');
+      if (current) {
+        current.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+      }
+    });
+  </script>
+
+
+</body></html>

@@ -1,0 +1,396 @@
+<!DOCTYPE html><html lang="pt-BR"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Perfil, Ofensiva e Conquistas (Mobile) — Prolingo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="ee32abbb3146c350===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ground': '#FCFBF8',
+        'surface': '#FFFFFF',
+        'on-surface': '#111827',
+        'on-surface-muted': '#4B5563',
+        'surface-container': '#F3F4F6',
+        'on-surface-container': '#111827',
+        'surface-seafoam': '#FFF7F2',
+        'on-surface-seafoam': '#111827',
+        'surface-sky': '#FFFFFF',
+        'on-surface-sky': '#111827',
+        'surface-butter': '#FFFBEB',
+        'on-surface-butter': '#92400E',
+        'surface-blush': '#FFFFFF',
+        'on-surface-blush': '#111827',
+        'primary': '#C2410C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#FFEDE8',
+        'on-primary-container': '#9A3412',
+        'ink': '#111827',
+        'outline': '#E5E7EB',
+        'outline-subtle': '#F3F4F6',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-gutter': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fredoka"', 'sans-serif'],
+        'headline': ['"Fredoka"', 'sans-serif'],
+        'title': ['"Fredoka"', 'sans-serif'],
+        'body': ['"Nunito"', 'sans-serif'],
+        'label': ['"Nunito"', 'sans-serif'],
+        'code': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.4px', fontWeight: '800' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '800' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .float-surface { box-shadow: 0 12px 32px rgba(17, 24, 39, 0.06), 0 2px 8px rgba(17, 24, 39, 0.03); }
+    .sticker-btn { box-shadow: 0 2px 8px rgba(17, 24, 39, 0.06); }
+    .sticker-btn:active:not(:disabled) { transform: scale(0.98); }
+  </style>
+</head>
+<body class="bg-ground text-on-surface font-body min-h-screen flex flex-col pb-24">
+
+  <!-- Compact Mobile Header with Owl Logo -->
+  <header class="bg-surface/90 backdrop-blur-md border-b border-outline sticky top-0 z-30">
+    <div class="px-md py-sm flex items-center justify-between gap-sm">
+      <a href="#perfil" class="flex items-center gap-sm rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Prolingo" class="w-8 h-8 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+        <span data-design-text-token="title-lg" class="font-headline text-title-lg text-primary">Prolingo</span>
+      </a>
+
+      <div class="flex items-center gap-sm">
+        <span class="inline-flex items-center gap-xs px-sm py-xs bg-surface-butter text-on-surface-butter rounded-full font-label text-label-sm tabular-nums">
+          <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+          <span data-design-text-token="label-sm">14</span>
+        </span>
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="showToast(&#39;Iniciando bateria rápida de Prolog!&#39;)" class="sticker-btn inline-flex items-center justify-center bg-primary text-on-primary rounded-full px-md py-xs font-label text-label-lg">
+          <span data-design-text-token="label-lg">Praticar</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="px-md py-xl flex flex-col gap-xl flex-1">
+
+    <!-- Airy Identity Hero -->
+    <section class="flex flex-col items-center text-center gap-md">
+      <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-xs px-md py-xs bg-surface-butter text-on-surface-butter rounded-full font-label text-label-sm uppercase">
+        <span class="material-symbols-outlined text-body-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">workspace_premium</span>
+        <span data-design-text-token="label-sm">LIGA OURO • CC-UFMG</span>
+      </span>
+
+      <button type="button" data-component-id="avatar-editable" data-component-type="avatar" data-component-variant="editable" aria-label="Trocar seu avatar" onclick="openAvatarModal()" class="float-surface relative w-20 h-20 rounded-full bg-surface p-xs flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <img id="main-avatar-img" src="https://lh3.googleusercontent.com/aida/ALJJyrAEkY0WK17pNXMFKIMQh_Ab6-u0zyp_cb7idOh3eWuRdCrRreQuNs30nnTxO4HR21v9ieSGXj-k6B-HaY887Za-ZS6hbT35cS-ugi3w17zuHbdwgx70aszNnmHGCXRabsN-FrACss3gbss3-ui7KZ007l8igeinPBAwf0sBX4Y2AnbGBikGJqS3xwX8--yfMdb-jh1E1wbdBE1X2DTwThNGINNcfe2lbyOjhwh42Si-vo3FQwWMCQ" alt="Avatar de Lucas Silva" class="w-full h-full object-cover rounded-full" data-stitch-original-src="6df0e20ed0f09dbf===../../images/avatar_lucas.jpg">
+        <span aria-hidden="true" class="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-primary text-on-primary flex items-center justify-center shadow-sm">
+          <span class="material-symbols-outlined text-body-md">edit</span>
+        </span>
+      </button>
+
+      <div class="flex flex-col items-center gap-xs">
+        <h1 data-design-text-token="display-lg-mobile" class="font-display text-display-lg-mobile text-ink">
+          Lucas Silva
+        </h1>
+        <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+          @lucas_prolog • 42 fatos e 18 regras
+        </p>
+      </div>
+
+      <!-- Restrained Classmates Pill -->
+      <div class="w-full bg-surface rounded-full px-md py-sm float-surface flex items-center justify-between gap-sm">
+        <div class="flex -space-x-2 shrink-0">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg" alt="Karenm" class="w-8 h-8 rounded-full ring-2 ring-surface object-cover" data-stitch-original-src="0a85bc938be4df7f===../../images/avatar_karenm.jpg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Inspector" class="w-8 h-8 rounded-full ring-2 ring-surface object-cover" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw" alt="Morcela" class="w-8 h-8 rounded-full ring-2 ring-surface object-cover" data-stitch-original-src="1de80b9a5cb9cec3===../../images/avatar_morcela.jpg">
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted text-right">Karenm, Inspector e Morcela online</span>
+      </div>
+    </section>
+
+    <!-- Ofensiva Semanal -->
+    <section class="bg-surface rounded-xl p-lg float-surface flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <div>
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Ofensiva Semanal</h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted tabular-nums">2.450 XP • 4/5 lições hoje</p>
+        </div>
+        <span class="inline-flex items-center gap-xs px-sm py-xs bg-primary-container text-on-primary-container rounded-full font-label text-label-sm tabular-nums">
+          <span data-design-text-token="label-sm">14 DIAS</span>
+        </span>
+      </div>
+
+      <div class="grid grid-cols-7 gap-xs">
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-butter">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-butter">S</span>
+          <span class="material-symbols-outlined text-body-lg text-success" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-butter">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-butter">T</span>
+          <span class="material-symbols-outlined text-body-lg text-success" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-butter">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-butter">Q</span>
+          <span class="material-symbols-outlined text-body-lg text-success" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-butter">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-butter">Q</span>
+          <span class="material-symbols-outlined text-body-lg text-success" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-butter">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-butter">S</span>
+          <span class="material-symbols-outlined text-body-lg text-success" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-primary text-on-primary">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-primary">S</span>
+          <span class="material-symbols-outlined text-body-lg text-on-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+        </div>
+        <div class="flex flex-col items-center gap-xs py-sm rounded-lg bg-surface-container">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">D</span>
+          <span class="material-symbols-outlined text-body-lg text-on-surface-muted" aria-hidden="true">radio_button_unchecked</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Conquistas -->
+    <section class="flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Conquistas</h2>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase px-sm py-xs bg-surface text-on-surface-muted float-surface rounded-full tabular-nums">4 / 12</span>
+      </div>
+
+      <div class="flex flex-col gap-md">
+        <!-- Conquista 1 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="openAchievementModal(&#39;Mestre da Unificação&#39;, &#39;Nível 3 / 5&#39;, &#39;?- pai(X, ana).&#39;, &#39;Complete 50 exercícios de unificação sem usar dicas.&#39;)" class="relative float-surface bg-surface text-on-surface rounded-xl p-lg flex flex-col gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-warning">NÍVEL 3 / 5</span>
+          <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Mestre da Unificação</h3>
+          <code data-design-text-token="code-md" class="font-code text-code-md bg-surface-butter text-on-surface-butter rounded-md px-sm py-xs self-start">?- pai(X, ana).</code>
+        </div>
+
+        <!-- Conquista 2 -->
+        <div role="button" tabindex="0" data-component-id="card-interactive-2" data-component-type="card" data-component-variant="interactive" onclick="openAchievementModal(&#39;Zero Backtracking&#39;, &#39;Nível 2 / 3&#39;, &#39;corte_certo(!).&#39;, &#39;Use o operador de corte (!) corretamente em 15 predicados recursivos.&#39;)" class="float-surface bg-surface text-on-surface rounded-xl p-lg flex flex-col gap-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-primary">NÍVEL 2 / 3</span>
+          <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Zero Backtracking</h3>
+          <code data-design-text-token="code-md" class="font-code text-code-md bg-surface-container text-on-surface rounded-md px-sm py-xs self-start">corte_certo(!).</code>
+        </div>
+      </div>
+    </section>
+
+    <!-- Colegas na Liga -->
+    <section class="flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">Colegas na Liga</h2>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase px-sm py-xs bg-surface-butter text-on-surface-butter rounded-full">TOP 4</span>
+      </div>
+
+      <div class="bg-surface rounded-xl px-md py-xs float-surface divide-y divide-outline flex flex-col">
+        <!-- Karenm -->
+        <div class="flex items-center justify-between gap-sm py-md">
+          <div class="flex items-center gap-sm min-w-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg" alt="Karenm" class="w-10 h-10 rounded-full object-cover shrink-0" data-stitch-original-src="0a85bc938be4df7f===../../images/avatar_karenm.jpg">
+            <div class="min-w-0">
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Karenm</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted tabular-nums">2.690 XP</p>
+            </div>
+          </div>
+          <button type="button" onclick="showToast(&#39;Desafio enviado para Karenm!&#39;)" class="sticker-btn bg-surface-container text-on-surface rounded-full px-md py-xs font-label text-label-sm shrink-0">
+            <span data-design-text-token="label-sm">DESAFIAR</span>
+          </button>
+        </div>
+
+        <!-- Inspector -->
+        <div class="flex items-center justify-between gap-sm py-md">
+          <div class="flex items-center gap-sm min-w-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Inspector" class="w-10 h-10 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+            <div class="min-w-0">
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Inspector</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted tabular-nums">2.180 XP</p>
+            </div>
+          </div>
+          <button type="button" onclick="showToast(&#39;Desafio enviado para Inspector!&#39;)" class="sticker-btn bg-surface-container text-on-surface rounded-full px-md py-xs font-label text-label-sm shrink-0">
+            <span data-design-text-token="label-sm">DESAFIAR</span>
+          </button>
+        </div>
+
+        <!-- Morcela -->
+        <div class="flex items-center justify-between gap-sm py-md">
+          <div class="flex items-center gap-sm min-w-0">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw" alt="Morcela" class="w-10 h-10 rounded-full object-cover shrink-0" data-stitch-original-src="1de80b9a5cb9cec3===../../images/avatar_morcela.jpg">
+            <div class="min-w-0">
+              <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Morcela</p>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted tabular-nums">1.940 XP</p>
+            </div>
+          </div>
+          <button type="button" onclick="showToast(&#39;Desafio enviado para Morcela!&#39;)" class="sticker-btn bg-surface-container text-on-surface rounded-full px-md py-xs font-label text-label-sm shrink-0">
+            <span data-design-text-token="label-sm">DESAFIAR</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Mobile Bottom Tab Bar -->
+  <nav aria-label="Navegação mobile" class="fixed bottom-0 inset-x-0 z-40 bg-surface/95 backdrop-blur-md border-t border-outline px-md py-sm grid grid-cols-4 gap-xs">
+    <a href="#aprender" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">route</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Aprender</span>
+    </a>
+    <a href="#praticar" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">terminal</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Praticar</span>
+    </a>
+    <a href="#ligas" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">emoji_events</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Ligas</span>
+    </a>
+    <a href="#perfil" aria-current="page" class="flex flex-col items-center gap-xs text-primary">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">person</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Perfil</span>
+    </a>
+  </nav>
+
+  <!-- Achievement Modal -->
+  <div id="achievement-modal" hidden class="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-md">
+    <div class="bg-surface text-on-surface border border-outline rounded-xl p-lg w-full sticker-card flex flex-col gap-md">
+      <div class="flex items-start justify-between gap-sm">
+        <div>
+          <span id="modal-level" data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-primary">NÍVEL</span>
+          <h3 id="modal-title" data-design-text-token="title-lg" class="font-headline text-title-lg text-on-surface">Título</h3>
+        </div>
+        <button type="button" aria-label="Fechar" onclick="closeAchievementModal()" class="sticker-btn w-9 h-9 bg-surface-container border border-outline rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <code id="modal-code" data-design-text-token="code-md" class="font-code text-code-md bg-surface-butter text-on-surface-butter border border-outline rounded-md p-sm"></code>
+      <p id="modal-desc" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted"></p>
+    </div>
+  </div>
+
+  <!-- Avatar Modal -->
+  <div id="avatar-modal" hidden class="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-md">
+    <div class="bg-surface text-on-surface border border-outline rounded-xl p-lg w-full sticker-card flex flex-col gap-md">
+      <div class="flex items-center justify-between gap-sm">
+        <h3 data-design-text-token="title-lg" class="font-headline text-title-lg text-on-surface">Escolher Avatar</h3>
+        <button type="button" aria-label="Fechar" onclick="closeAvatarModal()" class="sticker-btn w-9 h-9 bg-surface-container border border-outline rounded-full flex items-center justify-center">
+          <span class="material-symbols-outlined text-body-lg" aria-hidden="true">close</span>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 gap-sm">
+        <button type="button" onclick="selectAvatar(&#39;../../images/avatar_lucas.jpg&#39;, &#39;Lucas&#39;)" class="sticker-btn flex items-center gap-sm p-sm bg-surface-seafoam border border-outline rounded-lg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAEkY0WK17pNXMFKIMQh_Ab6-u0zyp_cb7idOh3eWuRdCrRreQuNs30nnTxO4HR21v9ieSGXj-k6B-HaY887Za-ZS6hbT35cS-ugi3w17zuHbdwgx70aszNnmHGCXRabsN-FrACss3gbss3-ui7KZ007l8igeinPBAwf0sBX4Y2AnbGBikGJqS3xwX8--yfMdb-jh1E1wbdBE1X2DTwThNGINNcfe2lbyOjhwh42Si-vo3FQwWMCQ" alt="Lucas" class="w-10 h-10 rounded-full border border-outline object-cover" data-stitch-original-src="6df0e20ed0f09dbf===../../images/avatar_lucas.jpg">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Lucas</span>
+        </button>
+        <button type="button" onclick="selectAvatar(&#39;../../images/avatar_karenm.jpg&#39;, &#39;Karenm&#39;)" class="sticker-btn flex items-center gap-sm p-sm bg-surface-sky border border-outline rounded-lg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBnZM72SIjqoS0lVMNHhd71mSCfyTeohEZvB5Dxgy-V-o0C6UjdNHuaWcDMTAnN88eHrpeoJ9IOigYKaUey6MsNsxxVgM4klwBlwJHPsf0YqDZV0vqKhpf5yDGzhjehc8aaL6sx2ovQeRWSyiXgBElAuBzIzOEBByftvcUVzN0a2BeyKwYHPl1WWNPAnZ0L92kjPx9OLcuWgB8hFoKIlVpG24W--u8BGOLSdrM52y46tMwU81HeHtZg" alt="Karenm" class="w-10 h-10 rounded-full border border-outline object-cover" data-stitch-original-src="0a85bc938be4df7f===../../images/avatar_karenm.jpg">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Karenm</span>
+        </button>
+        <button type="button" onclick="selectAvatar(&#39;../../images/avatar_inspector.jpg&#39;, &#39;Inspector&#39;)" class="sticker-btn flex items-center gap-sm p-sm bg-surface-butter border border-outline rounded-lg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Inspector" class="w-10 h-10 rounded-full border border-outline object-cover" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Inspector</span>
+        </button>
+        <button type="button" onclick="selectAvatar(&#39;../../images/avatar_morcela.jpg&#39;, &#39;Morcela&#39;)" class="sticker-btn flex items-center gap-sm p-sm bg-surface-blush border border-outline rounded-lg">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCoIzPQ-jnKnNRFVArEbmJEWd6KWkYbjW7h97-s3RAv-QcEAsKDFG_6tq3kWoiDxmdkY_ZyvoD-WEquaxR2MekPQwWG4XbPFqLYTt75VONoJ-Ock9v5glG6p4bcBfKYJnnQNdz5Wx6bsU_5OXCG9elZxFDTfLcEN8gVOysEaCM-MAhRy4fIXTY65SiL509oXGtUanm7RxbC73eUrCXfn-Wf-3EtCoeJy1dr-zk6AhxvG1zPqFrwe7Icaw" alt="Morcela" class="w-10 h-10 rounded-full border border-outline object-cover" data-stitch-original-src="1de80b9a5cb9cec3===../../images/avatar_morcela.jpg">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Morcela</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" hidden role="status" class="fixed bottom-20 inset-x-md z-50 bg-primary text-on-primary border border-outline rounded-lg px-md py-sm sticker-card flex items-center gap-sm">
+    <span class="material-symbols-outlined text-body-lg" aria-hidden="true">check_circle</span>
+    <span id="toast-text" data-design-text-token="label-lg" class="font-label text-label-lg"></span>
+  </div>
+
+  <script>
+    function openAchievementModal(title, level, code, desc) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-level').textContent = level;
+      document.getElementById('modal-code').textContent = code;
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('achievement-modal').hidden = false;
+    }
+    function closeAchievementModal() {
+      document.getElementById('achievement-modal').hidden = true;
+    }
+    function openAvatarModal() {
+      document.getElementById('avatar-modal').hidden = false;
+    }
+    function closeAvatarModal() {
+      document.getElementById('avatar-modal').hidden = true;
+    }
+    function selectAvatar(src, name) {
+      document.getElementById('main-avatar-img').src = src;
+      closeAvatarModal();
+      showToast('Avatar alterado para ' + name + '!');
+    }
+    var toastTimer;
+    function showToast(msg) {
+      var el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = msg;
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { el.hidden = true; }, 2800);
+    }
+  </script>
+
+
+</body></html>

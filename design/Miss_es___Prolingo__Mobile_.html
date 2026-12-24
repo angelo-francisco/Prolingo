@@ -1,0 +1,413 @@
+<!DOCTYPE html><html lang="pt-PT"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Missões — Prolingo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="ee32abbb3146c350===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'ground': '#FCFBF8',
+        'surface': '#FFFFFF',
+        'on-surface': '#111827',
+        'on-surface-muted': '#4B5563',
+        'surface-container': '#F3F4F6',
+        'on-surface-container': '#111827',
+        'surface-seafoam': '#FFF7F2',
+        'on-surface-seafoam': '#111827',
+        'surface-sky': '#FFFFFF',
+        'on-surface-sky': '#111827',
+        'surface-butter': '#FFFBEB',
+        'on-surface-butter': '#92400E',
+        'surface-blush': '#FFFFFF',
+        'on-surface-blush': '#111827',
+        'primary': '#C2410C',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#FFEDE8',
+        'on-primary-container': '#9A3412',
+        'ink': '#111827',
+        'outline': '#E5E7EB',
+        'outline-subtle': '#F3F4F6',
+        'success': '#15803D',
+        'on-success': '#FFFFFF',
+        'warning': '#92400E',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'lg': '24px',
+        'xl': '32px',
+        '2xl': '48px',
+        'page-gutter': '24px',
+      },
+      fontFamily: {
+        'display': ['"Fredoka"', 'sans-serif'],
+        'headline': ['"Fredoka"', 'sans-serif'],
+        'title': ['"Fredoka"', 'sans-serif'],
+        'body': ['"Nunito"', 'sans-serif'],
+        'label': ['"Nunito"', 'sans-serif'],
+        'code': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '50px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['32px', { lineHeight: '38px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0.4px', fontWeight: '800' }],
+        'label-sm': ['12px', { lineHeight: '14px', letterSpacing: '0.8px', fontWeight: '800' }],
+        'code-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'press': '100ms',
+        'surface-enter': '200ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'press': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'press': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    .float-surface {
+      box-shadow: 0 12px 32px rgba(17, 24, 39, 0.05), 0 2px 8px rgba(17, 24, 39, 0.03);
+    }
+    .float-dock {
+      box-shadow: 0 16px 40px rgba(17, 24, 39, 0.08), 0 4px 12px rgba(17, 24, 39, 0.04);
+    }
+    @keyframes popSubtle {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-subtle { animation: popSubtle 0.25s ease-out; }
+  </style>
+</head>
+<body class="bg-ground text-on-surface font-body min-h-screen flex flex-col pb-28">
+
+  <!-- Minimal Top Header -->
+  <header class="w-full px-md pt-md pb-sm flex items-center justify-between gap-sm">
+    <div class="flex items-center gap-sm min-w-0">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Logótipo Prolingo" class="w-8 h-8 rounded-full object-cover shrink-0" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+      <div class="flex flex-col min-w-0">
+        <h1 data-design-text-token="title-lg" class="font-title text-title-lg text-ink">Missões</h1>
+        <p data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Pequenos desafios. Grandes conquistas.</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-xs shrink-0">
+      <div class="bg-surface float-surface rounded-full px-sm py-xs flex items-center gap-xs">
+        <span class="material-symbols-outlined text-body-lg text-primary" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bolt</span>
+        <span id="header-xp" data-design-text-token="label-sm" class="font-label text-label-sm text-ink tabular-nums">2.450</span>
+      </div>
+      <div class="bg-surface float-surface rounded-full px-sm py-xs flex items-center gap-xs">
+        <span class="material-symbols-outlined text-body-lg text-warning" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-ink tabular-nums">14</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="w-full px-md flex flex-col gap-lg">
+
+    <!-- Subtle Owl Motivational Pill -->
+    <div class="flex items-center justify-between gap-sm px-xs">
+      <div class="inline-flex items-center gap-xs bg-surface float-surface rounded-full pl-xs pr-sm py-xs">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Coruja Prolingo" class="w-5 h-5 rounded-full object-cover" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Estás a fazer progressos!</span>
+      </div>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">08:42:15</span>
+    </div>
+
+    <!-- 1. Daily Missions ("Missões diárias") -->
+    <section aria-labelledby="diarias-heading" class="flex flex-col gap-sm">
+      <div class="flex items-baseline justify-between px-xs">
+        <h2 id="diarias-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-ink">Missões diárias</h2>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">3 objetivos</span>
+      </div>
+
+      <div class="bg-surface rounded-2xl float-surface divide-y divide-outline">
+        <!-- Missão 1 -->
+        <div class="p-md flex items-center gap-sm">
+          <div class="w-9 h-9 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">footprint</span>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Primeiro passo</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+30 XP</span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Completa 2 lições</p>
+            <div class="flex items-center gap-sm">
+              <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 50%;"></div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">1/2</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Missão 2 -->
+        <div class="p-md flex items-center gap-sm">
+          <div class="w-9 h-9 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">psychology</span>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Mente ativa</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+40 XP</span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Responde a 10 perguntas</p>
+            <div class="flex items-center gap-sm">
+              <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 60%;"></div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">6/10</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Missão 3 -->
+        <div class="p-md flex items-center gap-sm">
+          <div class="w-9 h-9 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bolt</span>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Consistência</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+50 XP</span>
+            </div>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Ganha 100 XP numa sessão</p>
+            <div class="flex items-center gap-sm">
+              <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 45%;"></div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">45/100</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Weekly Missions ("Desafios semanais") -->
+    <section aria-labelledby="semanais-heading" class="flex flex-col gap-sm">
+      <h2 id="semanais-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-ink px-xs">Desafios semanais</h2>
+
+      <div class="bg-surface rounded-2xl float-surface divide-y divide-outline">
+        <!-- Completed -->
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-surface-seafoam text-success flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">check_circle</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Completa 15 lições</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-success tabular-nums">15/15 • Concluída</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">+120 XP</span>
+        </div>
+
+        <!-- Claimable -->
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-surface-butter text-warning flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">local_fire_department</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Sequência de 5 dias</span>
+              <span id="claim-status" data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums">5/5 • +100 XP</span>
+            </div>
+          </div>
+          <button id="claim-btn" type="button" onclick="claimReward()" class="bg-primary text-on-primary rounded-full px-md py-xs font-label text-label-sm shrink-0">
+            Recolher
+          </button>
+        </div>
+
+        <!-- In Progress -->
+        <div class="p-md flex items-center gap-sm">
+          <div class="w-8 h-8 rounded-full bg-surface-container text-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-body-lg" aria-hidden="true">bolt</span>
+          </div>
+          <div class="flex-1 min-w-0 flex flex-col gap-xs">
+            <div class="flex items-center justify-between gap-sm">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Ganha 1.000 XP</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+150 XP</span>
+            </div>
+            <div class="flex items-center gap-sm">
+              <div class="flex-1 h-1.5 bg-surface-container rounded-full overflow-hidden">
+                <div class="h-full bg-primary rounded-full" style="width: 68%;"></div>
+              </div>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">680/1.000</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Not Started -->
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-surface-container text-on-surface-muted flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">menu_book</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Conclui 3 capítulos</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums">0/3 • Por iniciar</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted tabular-nums shrink-0">+200 XP</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Special Challenges ("Desafios especiais") -->
+    <section aria-labelledby="especiais-heading" class="flex flex-col gap-sm">
+      <h2 id="especiais-heading" data-design-text-token="title-lg" class="font-title text-title-lg text-ink px-xs">Desafios especiais</h2>
+
+      <div class="bg-surface rounded-2xl float-surface divide-y divide-outline">
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-surface-butter text-warning flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">hub</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Mestre da Unificação</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Termina em 3 dias</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+180 XP</span>
+        </div>
+
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">extension</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Desafio de Lógica</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Termina em 5 dias</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+150 XP</span>
+        </div>
+
+        <div class="p-md flex items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm min-w-0">
+            <div class="w-8 h-8 rounded-full bg-surface-butter text-warning flex items-center justify-center shrink-0">
+              <span class="material-symbols-outlined text-body-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">explore</span>
+            </div>
+            <div class="flex flex-col min-w-0">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink">Explorador do Conhecimento</span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">Edição limitada</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">+220 XP</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Compact Rewards Summary -->
+    <section aria-label="Resumo de recompensas" class="bg-surface rounded-2xl float-surface p-lg flex flex-col gap-sm">
+      <div class="flex items-center justify-between gap-sm">
+        <div class="flex flex-col">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm uppercase text-on-surface-muted">Recompensas</span>
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-ink tabular-nums">1.240 XP • 18 missões</span>
+        </div>
+        <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary tabular-nums shrink-0">Marco: 1.500 XP</span>
+      </div>
+
+      <div class="w-full h-2 bg-surface-container rounded-full overflow-hidden">
+        <div class="h-full bg-primary rounded-full" style="width: 82%;"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Discreet Floating Bottom Navigation -->
+  <nav aria-label="Navegação principal" class="fixed bottom-4 inset-x-md z-40 bg-surface/95 backdrop-blur-md border border-outline-subtle float-dock rounded-full px-lg py-sm grid grid-cols-4 gap-xs">
+    <a href="#mapa" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">map</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Mapa</span>
+    </a>
+    <a href="#ligas" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">emoji_events</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Ligas</span>
+    </a>
+    <a href="#missoes" aria-current="page" class="flex flex-col items-center gap-xs text-primary">
+      <span class="material-symbols-outlined text-title-lg" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">flag</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Missões</span>
+    </a>
+    <a href="#perfil" class="flex flex-col items-center gap-xs text-on-surface-muted">
+      <span class="material-symbols-outlined text-title-lg" aria-hidden="true">person</span>
+      <span data-design-text-token="label-sm" class="font-label text-label-sm">Perfil</span>
+    </a>
+  </nav>
+
+  <!-- Subtle Owl Success Toast -->
+  <div id="owl-toast" hidden role="status" aria-live="polite" class="fixed bottom-24 left-1/2 -translate-x-1/2 z-50 bg-ink text-surface rounded-full pl-sm pr-lg py-sm float-dock flex items-center gap-sm animate-pop-subtle">
+    <img src="https://lh3.googleusercontent.com/aida/ALJJyrDKj-E_e3RWKPa097QRMSYmxYlZzb18Vw96ku8f_fIa6ONd4MfRDMf0Ez99sWrlHTQd35jsWr5vZDWVFlrJ3GA50_sd-Rhjy9iGawNU0cdKziEXBjaFJcJqEizcu-i6MAPafm2-UTrbYsK1ROZkvM8SgpYIKhFlgjGvTZ7S3enRr-b6Xat0W5sPHmxTrd2yOXsetM3f2X7TBK6DSNlR98UyJgutE1WqSgRA2nBm_wZssKD8FN6YqG_DXaI" alt="Coruja Prolingo" class="w-6 h-6 rounded-full object-cover" data-stitch-original-src="c23d025ca44d1872===../../images/avatar_inspector.jpg">
+    <span id="owl-toast-message" data-design-text-token="body-md" class="font-body text-body-md"></span>
+  </div>
+
+  <script>
+    let toastTimer = null;
+    function showOwlToast(msg) {
+      const toast = document.getElementById('owl-toast');
+      document.getElementById('owl-toast-message').textContent = msg;
+      toast.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
+    }
+
+    function claimReward() {
+      const btn = document.getElementById('claim-btn');
+      const status = document.getElementById('claim-status');
+      const xpEl = document.getElementById('header-xp');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Recolhida';
+        btn.classList.remove('bg-primary', 'text-on-primary');
+        btn.classList.add('bg-surface-seafoam', 'text-success');
+      }
+      if (status) {
+        status.textContent = '5/5 • Concluída';
+        status.classList.remove('text-primary');
+        status.classList.add('text-success');
+      }
+      if (xpEl) xpEl.textContent = '2.550';
+      showOwlToast('Boa! +100 XP adicionados.');
+    }
+  </script>
+
+
+</body></html>
