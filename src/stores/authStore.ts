@@ -1,7 +1,7 @@
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { create } from 'zustand';
 import { APP_CONFIG } from '@/src/config/env';
-import { auth } from '@/src/services/firebase';
+import { auth, hasFirebaseConfig } from '@/src/services/firebase';
 import { repositories } from '@/src/services/repositories';
 import { buildFirebaseSession } from '@/src/services/repositories/firebaseRepositories';
 import type { AuthSession } from '@/src/types/domain';
@@ -26,6 +26,11 @@ export const useAuthStore = create<AuthState>((set) => ({
         .getSession()
         .then((session) => set({ session, hydrated: true }))
         .catch(() => set({ session: null, hydrated: true }));
+      return () => undefined;
+    }
+
+    if (!hasFirebaseConfig) {
+      set({ firebaseUser: null, session: null, hydrated: true });
       return () => undefined;
     }
 

@@ -1,0 +1,38 @@
+# Version control & local tooling
+.git
+.gitignore
+.aistudio
+.playwright-cli
+
+# Dependencies & build output (rebuilt inside the container)
+node_modules
+dist
+build
+coverage
+*.tsbuildinfo
+
+# Secrets & local configs (never bake secrets into Docker images)
+.env
+.env.*
+!.env.example
+firebase-applet-config.json
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Logs, docs & design prototypes
+logs
+*.log
+design
+README.md
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+docker-compose*.yml
+Dockerfile*
+.vscode
+.idea
+.DS_Store
+Thumbs.db
