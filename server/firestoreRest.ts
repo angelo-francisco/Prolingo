@@ -177,9 +177,13 @@ export async function fsCommit(writes: CommitWrite[], idToken: string): Promise<
       },
     };
 
-    if (w.mode === 'update' && w.updateMask && w.updateMask.length > 0) {
+    if (w.mode === 'update') {
+      const maskPaths = (w.updateMask ?? []).filter((fp) => !serverKeys.has(fp));
+      if (maskPaths.length === 0) {
+        throw new Error('Máscara de atualização obrigatória para operações update.');
+      }
       writeObj.updateMask = {
-        fieldPaths: w.updateMask.filter((fp) => !serverKeys.has(fp)),
+        fieldPaths: maskPaths,
       };
     }
 

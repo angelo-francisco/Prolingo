@@ -17,12 +17,25 @@ const SIZE_CLASSES: Record<NonNullable<AvatarProps['size']>, string> = {
   xl: 'w-24 h-24 text-2xl',
 };
 
+function toSafeHttpsPhotoUrl(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.length > 600) return null;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? trimmed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function Avatar({ avatarKey, photoURL, name, size = 'md', className = '' }: AvatarProps) {
   const [failed, setFailed] = useState(false);
 
+  const safeExternalUrl = toSafeHttpsPhotoUrl(photoURL);
   const src =
-    avatarKey === 'google' && photoURL
-      ? photoURL
+    avatarKey === 'google' && safeExternalUrl
+      ? safeExternalUrl
       : AVATAR_ASSETS[avatarKey === 'google' ? 'owl' : avatarKey] ?? AVATAR_ASSETS.lucas;
 
   useEffect(() => {

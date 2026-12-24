@@ -16,13 +16,18 @@ async function startServer() {
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     next();
   });
 
   app.use(express.json({ limit: '100kb' }));
 
-  // Mount versioned REST API
-  app.use('/api/v1', apiRouter);
+  // Mount versioned REST API with no-store caching for authenticated responses
+  app.use('/api/v1', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  }, apiRouter);
 
   // Explicit 404 for unknown API paths (do not fall through to SPA HTML)
   app.use('/api', (_req, res) => {

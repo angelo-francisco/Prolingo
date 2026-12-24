@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
@@ -141,11 +142,42 @@ export function safePhotoURL(raw: string | undefined): string | undefined {
   if (!trimmed || trimmed.length > 600) return undefined;
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return undefined;
+    if (parsed.protocol !== 'https:') return undefined;
     return trimmed;
   } catch {
     return undefined;
   }
+}
+
+export const BONUS_XP_REWARDS: Readonly<Record<string, number>> = {
+  'l-estrela-1': 40,
+  'l-estrela-2': 50,
+};
+
+export function validateLessonAnswers(
+  lessonQuestionIds: readonly string[],
+  answers: ReadonlyArray<{ questionId: string; isCorrect: boolean; attempts: number }>
+): { ok: true } | { ok: false; error: string } {
+  const validIds = new Set(lessonQuestionIds);
+  if (validIds.size === 0) {
+    return { ok: false, error: 'Esta lição não aceita submissões de respostas.' };
+  }
+  if (answers.length === 0 || answers.length > validIds.size) {
+    return { ok: false, error: 'Número inválido de respostas submetidas.' };
+  }
+
+  const seenIds = new Set<string>();
+  for (const ans of answers) {
+    if (!validIds.has(ans.questionId)) {
+      return { ok: false, error: 'Questão submetida não pertence a esta lição.' };
+    }
+    if (seenIds.has(ans.questionId)) {
+      return { ok: false, error: 'Respostas duplicadas para a mesma questão.' };
+    }
+    seenIds.add(ans.questionId);
+  }
+
+  return { ok: true };
 }
 
 export function formatRelativePt(isoDate: string): string {
@@ -576,7 +608,8 @@ export function buildActivityWrite(
   kind: ActivityItem['kind'],
   message: string
 ): CommitWrite {
-  const activityId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const suffix = randomUUID().replace(/-/g, '').slice(0, 8);
+  const activityId = `act_${Date.now()}_${suffix}`;
   return {
     docPath: `users/${uid}/activities/${activityId}`,
     mode: 'set',

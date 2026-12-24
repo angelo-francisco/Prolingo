@@ -26,7 +26,11 @@ service cloud.firestore {
     }
 
     function isValidOptionalPhoto(data) {
-      return !('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600);
+      return !('photoURL' in data)
+        || (data.photoURL is string
+          && data.photoURL.size() >= 8
+          && data.photoURL.size() <= 600
+          && data.photoURL.matches('^https://.*'));
     }
 
     function isValidUserProfile(data, userId) {
@@ -153,6 +157,7 @@ service cloud.firestore {
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
+        && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronDown, ChevronUp } from 'lucide-react';
 import { LOGIN_OWL_MOODS, PrologOwl, getNextMoodIndex } from '@/src/lib/prolog-owl';
 import { playSound } from '@/src/lib/soundEffects';
 import { Button } from '@/src/components/ui/Button';
@@ -55,7 +54,6 @@ export function LoginPage() {
   const showToast = useUiStore((s) => s.showToast);
 
   const [submittingProvider, setSubmittingProvider] = useState<AuthProviderId | null>(null);
-  const [showOtherMethods, setShowOtherMethods] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [moodIndex, setMoodIndex] = useState(0);
 
@@ -165,73 +163,40 @@ export function LoginPage() {
           </Button>
 
           <Button
-            variant="ghost"
+            variant="dark"
             size="lg"
             fullWidth
-            disabled
-            aria-label="Continuar com a Apple (Indisponível)"
-            className="bg-surface-subtle/80 ring-1 ring-border-hairline text-muted/85"
+            disabled={isSubmitting}
+            onClick={() => void handleProviderLogin('github')}
           >
             <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M16.365 12.66c-.022-2.238 1.829-3.314 1.912-3.368-1.041-1.522-2.662-1.73-3.237-1.754-1.377-.14-2.688.811-3.386.811-.699 0-1.778-.792-2.922-.77-1.503.022-2.888.875-3.662 2.22-1.56 2.707-.399 6.716 1.122 8.913.744 1.076 1.63 2.285 2.796 2.242 1.122-.045 1.547-.725 2.905-.725 1.358 0 1.741.725 2.927.702 1.209-.022 1.976-1.099 2.715-2.177.856-1.25 1.208-2.46 1.229-2.523-.027-.011-2.357-.904-2.379-3.571zM14.132 6.082c.619-.75 1.036-1.792.922-2.832-.892.036-1.972.594-2.612 1.344-.573.663-1.075 1.725-.94 2.745.995.077 2.011-.507 2.63-1.257z" />
+              <path
+                fillRule="evenodd"
+                clipRule="evenodd"
+                d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
+              />
             </svg>
-            <span>Continuar com a Apple</span>
-            <span className="text-xs font-semibold text-muted/75">· Indisponível</span>
+            {submittingProvider === 'github' ? 'A iniciar sessão...' : 'Continuar com o GitHub'}
           </Button>
 
-          <button
-            type="button"
-            aria-expanded={showOtherMethods}
-            onClick={() => setShowOtherMethods((prev) => !prev)}
-            className="mt-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-2xl text-sm font-bold text-muted hover:text-ink hover:bg-surface/70 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+          <Button
+            variant="surface"
+            size="lg"
+            fullWidth
+            disabled={isSubmitting}
+            onClick={() => void handleProviderLogin('microsoft')}
+            className="ring-1 ring-border-hairline hover:ring-primary/40"
           >
-            <span>{showOtherMethods ? 'Ocultar outros métodos' : 'Ver outros métodos'}</span>
-            {showOtherMethods ? (
-              <ChevronUp className="w-4 h-4 shrink-0" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="w-4 h-4 shrink-0" aria-hidden="true" />
-            )}
-          </button>
-
-          {showOtherMethods && (
-            <div className="flex flex-col gap-3 animate-pop-in">
-              <Button
-                variant="dark"
-                size="lg"
-                fullWidth
-                disabled={isSubmitting}
-                onClick={() => void handleProviderLogin('github')}
-              >
-                <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fillRule="evenodd"
-                    clipRule="evenodd"
-                    d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"
-                  />
-                </svg>
-                {submittingProvider === 'github' ? 'A iniciar sessão...' : 'Continuar com o GitHub'}
-              </Button>
-
-              <Button
-                variant="surface"
-                size="lg"
-                fullWidth
-                disabled={isSubmitting}
-                onClick={() => void handleProviderLogin('microsoft')}
-                className="ring-1 ring-border-hairline hover:ring-primary/40"
-              >
-                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" />
-                  <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" />
-                  <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF" />
-                  <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900" />
-                </svg>
-                {submittingProvider === 'microsoft'
-                  ? 'A iniciar sessão...'
-                  : 'Continuar com a Microsoft'}
-              </Button>
-            </div>
-          )}
+            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="2" width="9.5" height="9.5" fill="#F25022" />
+              <rect x="12.5" y="2" width="9.5" height="9.5" fill="#7FBA00" />
+              <rect x="2" y="12.5" width="9.5" height="9.5" fill="#00A4EF" />
+              <rect x="12.5" y="12.5" width="9.5" height="9.5" fill="#FFB900" />
+            </svg>
+            {submittingProvider === 'microsoft'
+              ? 'A iniciar sessão...'
+              : 'Continuar com a Microsoft'}
+          </Button>
 
           {authError && (
             <p className="text-xs font-bold text-error bg-error-soft rounded-2xl px-4 py-2.5">

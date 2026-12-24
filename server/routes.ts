@@ -14,6 +14,7 @@ import {
   computeStreakSnapshot,
 } from '../src/engine/streakEngine.ts';
 import { isValidId, requireFirebaseAuth, type AuthedRequest } from './auth.ts';
+import { createRateLimiter } from './rateLimit.ts';
 import {
   FirestoreRestError,
   fsCommit,
@@ -22,6 +23,7 @@ import {
   type CommitWrite,
 } from './firestoreRest.ts';
 import {
+  BONUS_XP_REWARDS,
   buildActivityWrite,
   buildCompetitionGroup,
   buildCourseWithStatus,
@@ -42,6 +44,7 @@ import {
   sanitizeUsername,
   toPublicUser,
   toUserStats,
+  validateLessonAnswers,
   type StoredAchievement,
   type StoredMission,
   type StoredProfile,
@@ -50,9 +53,33 @@ import type { ActivityItem, RankingMetric, UserAchievement } from '../src/types/
 
 export const apiRouter = Router();
 
+const generalRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 180,
+  keyPrefix: 'api-general',
+});
+const writeRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 60,
+  keyPrefix: 'api-write',
+});
+
+apiRouter.use(generalRateLimiter);
+apiRouter.use((req, res, next) => {
+  if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') {
+    writeRateLimiter(req, res, next);
+    return;
+  }
+  next();
+});
+
 const updateProfileBodySchema = z.object({
   displayName: z.string().trim().min(1).max(80).optional(),
-  username: z.string().trim().min(3).max(35).optional(),
+  username: z
+    .string()
+    .trim()
+    .regex(/^@?[a-zA-Z0-9_]{3,30}$/)
+    .optional(),
   avatarKey: z.enum(['lucas', 'karenm', 'owl', 'morcela', 'google']).optional(),
   photoURL: z.string().max(600).optional(),
   dailyXpGoal: z.number().int().min(10).max(500).optional(),
@@ -75,12 +102,13 @@ const submitLessonBodySchema = z.object({
         attempts: z.number().int().min(1).max(20),
       })
     )
+    .min(1)
     .max(50),
   durationSeconds: z.number().min(0).max(7200),
 });
 
 const challengeBodySchema = z.object({
-  targetUsername: z.string().trim().min(2).max(40),
+  targetUsername: z.string().trim().regex(/^@?[a-zA-Z0-9_.-]{2,39}$/),
 });
 
 function handleRouteError(res: Response, error: unknown): void {
@@ -159,11 +187,13 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
     }
     if (parsed.data.photoURL !== undefined) {
       const safe = safePhotoURL(parsed.data.photoURL);
-      if (safe) {
-        updates.photoURL = safe;
-        merged.photoURL = safe;
-        updateMask.push('photoURL');
+      if (!safe) {
+        res.status(400).json({ error: 'URL da foto de perfil inválido. Usa um endereço HTTPS.' });
+        return;
       }
+      updates.photoURL = safe;
+      merged.photoURL = safe;
+      updateMask.push('photoURL');
     }
     if (parsed.data.dailyXpGoal !== undefined) {
       updates.dailyXpGoal = parsed.data.dailyXpGoal;
@@ -179,6 +209,11 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
       updates.soundEnabled = parsed.data.soundEnabled;
       merged.soundEnabled = parsed.data.soundEnabled;
       updateMask.push('soundEnabled');
+    }
+
+    if (updateMask.length === 0) {
+      res.status(400).json({ error: 'Nenhum campo válido para atualizar.' });
+      return;
     }
 
     const writes: CommitWrite[] = [
@@ -506,9 +541,18 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       return;
     }
 
+    const answerCheck = validateLessonAnswers(
+      lesson.questions.map((q) => q.id),
+      parsed.data.answers
+    );
+    if (!answerCheck.ok) {
+      res.status(400).json({ error: answerCheck.error });
+      return;
+    }
+
     const correctCount = parsed.data.answers.filter((a) => a.isCorrect).length;
     const wrongCount = parsed.data.answers.filter((a) => !a.isCorrect).length;
-    const totalQuestions = Math.max(parsed.data.answers.length, lesson.questions.length, 1);
+    const totalQuestions = Math.max(lesson.questions.length, 1);
     const accuracy = correctCount / totalQuestions;
     const alreadyDone = progress.completedLessonIds.includes(lessonId);
     const baseReward = alreadyDone
@@ -620,6 +664,12 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
     return;
   }
 
+  const xpEarned = BONUS_XP_REWARDS[lessonId];
+  if (xpEarned === undefined) {
+    res.status(404).json({ error: 'Desafio estrela não encontrado.' });
+    return;
+  }
+
   try {
     const { uid, idToken } = req.auth!;
     const profile = await ensureUserProvisioned(req.auth!);
@@ -644,7 +694,6 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       return;
     }
 
-    const xpEarned = lessonId === 'l-estrela-2' ? 50 : 40;
     const newTotalXp = progress.totalXp + xpEarned;
     const nextProgress = {
       ...progress,

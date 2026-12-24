@@ -179,8 +179,21 @@ function safeDisplayName(raw: string | null | undefined, email: string | null | 
 function safePhotoURL(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > 600) return undefined;
-  return trimmed;
+  if (trimmed.length < 8 || trimmed.length > 600) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? trimmed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function generateActivityId(): string {
+  const randomPart =
+    typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 8)
+      : Date.now().toString(36);
+  return `act_${Date.now()}_${randomPart}`;
 }
 
 function toIsoString(value: unknown): string {
@@ -427,7 +440,7 @@ async function addActivity(
   kind: ActivityItem['kind'],
   message: string
 ): Promise<void> {
-  const id = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const id = generateActivityId();
   const path = `users/${uid}/activities/${id}`;
   try {
     await setDoc(doc(db, 'users', uid, 'activities', id), {
@@ -750,6 +763,9 @@ export function createFirebaseRepositories(): AppRepositories {
           }
         }
         if (payload.username !== undefined) {
+          if (!/^@?[a-zA-Z0-9_]{3,30}$/.test(payload.username.trim())) {
+            throw new Error('Nome de utilizador inválido.');
+          }
           const clean = sanitizeUsername(payload.username);
           updates.username = clean;
           merged.username = clean;
@@ -760,10 +776,11 @@ export function createFirebaseRepositories(): AppRepositories {
         }
         if (payload.photoURL !== undefined) {
           const safe = safePhotoURL(payload.photoURL);
-          if (safe) {
-            updates.photoURL = safe;
-            merged.photoURL = safe;
+          if (!safe) {
+            throw new Error('URL da foto de perfil inválido. Usa um endereço HTTPS.');
           }
+          updates.photoURL = safe;
+          merged.photoURL = safe;
         }
         if (payload.dailyXpGoal !== undefined) {
           const goal = Math.min(500, Math.max(10, Math.round(payload.dailyXpGoal)));
@@ -777,6 +794,10 @@ export function createFirebaseRepositories(): AppRepositories {
         if (payload.soundEnabled !== undefined) {
           updates.soundEnabled = payload.soundEnabled;
           merged.soundEnabled = payload.soundEnabled;
+        }
+
+        if (Object.keys(updates).length <= 1) {
+          throw new Error('Nenhum campo válido para atualizar.');
         }
 
         const path = `users/${uid}`;
@@ -911,13 +932,25 @@ export function createFirebaseRepositories(): AppRepositories {
             if (found) lesson = found;
           }
         }
-        if (!lesson) {
+        if (!lesson || lesson.kind === 'special') {
           throw new Error('Lição não encontrada.');
+        }
+
+        const validQuestionIds = new Set(lesson.questions.map((q) => q.id));
+        const seenQuestionIds = new Set<string>();
+        if (answers.length === 0 || answers.length > validQuestionIds.size) {
+          throw new Error('Respostas submetidas inválidas.');
+        }
+        for (const ans of answers) {
+          if (!validQuestionIds.has(ans.questionId) || seenQuestionIds.has(ans.questionId)) {
+            throw new Error('Respostas submetidas inválidas.');
+          }
+          seenQuestionIds.add(ans.questionId);
         }
 
         const correctCount = answers.filter((a: LessonAnswerRecord) => a.isCorrect).length;
         const wrongCount = answers.filter((a: LessonAnswerRecord) => !a.isCorrect).length;
-        const totalQuestions = Math.max(answers.length, lesson.questions.length, 1);
+        const totalQuestions = Math.max(lesson.questions.length, 1);
         const accuracy = correctCount / totalQuestions;
         const alreadyDone = progress.completedLessonIds.includes(lessonId);
         const baseReward = alreadyDone
@@ -1091,7 +1124,7 @@ export function createFirebaseRepositories(): AppRepositories {
           }
         }
 
-        const lessonActId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        const lessonActId = generateActivityId();
         batch.set(doc(db, 'users', uid, 'activities', lessonActId), {
           activityId: lessonActId,
           userId: uid,
@@ -1101,7 +1134,7 @@ export function createFirebaseRepositories(): AppRepositories {
         });
 
         if (leveledUp) {
-          const lvlActId = `act_${Date.now() + 1}_${Math.random().toString(36).slice(2, 7)}`;
+          const lvlActId = `${generateActivityId()}_lvl`;
           batch.set(doc(db, 'users', uid, 'activities', lvlActId), {
             activityId: lvlActId,
             userId: uid,
@@ -1140,6 +1173,9 @@ export function createFirebaseRepositories(): AppRepositories {
       },
 
       async claimBonusNode(lessonId: string) {
+        if (lessonId !== 'l-estrela-1' && lessonId !== 'l-estrela-2') {
+          throw new Error('Desafio estrela não encontrado.');
+        }
         const uid = requireUid();
         const profile = await readProfile(uid);
         const progress = await readProgress(uid);
@@ -1681,11 +1717,15 @@ export function createFirebaseRepositories(): AppRepositories {
       },
 
       async sendChallenge(targetUsername: string) {
+        const cleanTarget = targetUsername.trim();
+        if (!/^@?[a-zA-Z0-9_.-]{2,39}$/.test(cleanTarget)) {
+          throw new Error('Nome de utilizador inválido.');
+        }
         const uid = requireUid();
-        await addActivity(uid, 'league', `Enviaste um desafio amigável a ${targetUsername}.`);
+        await addActivity(uid, 'league', `Enviaste um desafio amigável a ${cleanTarget}.`);
         return {
           sent: true,
-          message: `Desafio enviado para ${targetUsername}!`,
+          message: `Desafio enviado para ${cleanTarget}!`,
         };
       },
     },

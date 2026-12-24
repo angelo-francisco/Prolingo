@@ -432,6 +432,9 @@ export function createMockRepositories(): AppRepositories {
 
       async claimBonusNode(lessonId) {
         await delay(30);
+        if (lessonId !== 'l-estrela-1' && lessonId !== 'l-estrela-2') {
+          throw new Error('Desafio estrela não encontrado.');
+        }
         const state = loadState();
         if (state.claimedBonusIds.includes(lessonId)) {
           return { xpEarned: 0, stats: state.stats };

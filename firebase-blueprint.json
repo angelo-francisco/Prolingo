@@ -28,7 +28,9 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 600
+          "minLength": 8,
+          "maxLength": 600,
+          "pattern": "^https://.*"
         },
         "avatarKey": {
           "type": "string",
@@ -303,7 +305,9 @@
         },
         "photoURL": {
           "type": "string",
-          "maxLength": 600
+          "minLength": 8,
+          "maxLength": 600,
+          "pattern": "^https://.*"
         },
         "leagueId": {
           "type": "string",
