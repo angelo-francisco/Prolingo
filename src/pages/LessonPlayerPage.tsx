@@ -13,6 +13,8 @@ import {
   GripVertical,
   Lightbulb,
   Play,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react';
 import { useLesson, useSubmitLessonMutation } from '@/src/hooks/queries';
@@ -27,6 +29,7 @@ import {
   type QuestionAnswerInput,
 } from '@/src/engine/questionEngine';
 import { PrologOwl, getLessonIntroOwlState } from '@/src/lib/prolog-owl';
+import { isSoundMuted, playSound, setSoundMuted } from '@/src/lib/soundEffects';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
 import { CodeCard } from '@/src/components/lesson/CodeCard';
 import { FeedbackDrawer } from '@/src/components/lesson/FeedbackDrawer';
@@ -140,12 +143,16 @@ function MatchingPairsBoard({
       setMatchedPairs(nextMatches);
       setActiveLeft(null);
       if (Object.keys(nextMatches).length === question.pairs.length) {
+        playSound('correct');
         setLockedOut(true);
         onComplete({ isCorrect: true, matches: nextMatches, wrongAttempts });
+      } else {
+        playSound('pair_match');
       }
       return;
     }
 
+    playSound('wrong');
     const nextWrong = wrongAttempts + 1;
     setWrongAttempts(nextWrong);
     setWrongFlash({ leftId: activeLeft, rightId });
@@ -350,6 +357,7 @@ export function LessonPlayerPage() {
   const [showHint, setShowHint] = useState(false);
   const [hintUsedQuestionId, setHintUsedQuestionId] = useState<string | null>(null);
   const [liveTests, setLiveTests] = useState<CodeTestResult[] | null>(null);
+  const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
 
   useEffect(() => {
     if (lesson && sessionLessonId !== lesson.id) {
@@ -595,6 +603,7 @@ export function LessonPlayerPage() {
     if (result.testResults) {
       setLiveTests(result.testResults);
     }
+    playSound(result.isCorrect ? 'correct' : 'wrong');
     recordEvaluation(currentQuestion.id, result, summarizeUserAnswer(currentQuestion, draftAnswer));
   }
 
@@ -630,6 +639,7 @@ export function LessonPlayerPage() {
         durationSeconds,
       });
       setCompletedResult(res);
+      playSound('lesson_complete');
       triggerConfetti();
       const missionNote =
         res.newlyClaimableMissions && res.newlyClaimableMissions.length > 0
@@ -710,6 +720,23 @@ export function LessonPlayerPage() {
           <span className="text-xs font-extrabold text-ink tabular-nums shrink-0">
             {currentIndex + 1}/{totalQuestions}
           </span>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              setSoundMuted(next);
+              if (!next) {
+                playSound('pair_match');
+              }
+            }}
+            aria-label={muted ? 'Ativar efeitos sonoros' : 'Silenciar efeitos sonoros'}
+            title={muted ? 'Ativar som' : 'Silenciar som'}
+            className="w-10 h-10 rounded-full bg-surface shadow-soft text-ink hover:bg-surface-subtle flex items-center justify-center shrink-0 transition-transform active:scale-95 cursor-pointer"
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-muted" /> : <Volume2 className="w-4 h-4" />}
+          </button>
         </div>
       </header>
 

@@ -7,7 +7,8 @@ export type OwlState =
   | 'investigate'
   | 'celebrate'
   | 'wave'
-  | 'sleep';
+  | 'sleep'
+  | 'walk';
 
 export const OWL_STATES: readonly OwlState[] = [
   'idle',
@@ -19,6 +20,7 @@ export const OWL_STATES: readonly OwlState[] = [
   'celebrate',
   'wave',
   'sleep',
+  'walk',
 ] as const;
 
 export const DEFAULT_OWL_MESSAGES: Record<OwlState, string> = {
@@ -31,6 +33,7 @@ export const DEFAULT_OWL_MESSAGES: Record<OwlState, string> = {
   celebrate: 'Yes! Todas as cláusulas passaram!',
   wave: 'Olá, programador!',
   sleep: 'Zzz... à espera da próxima query...',
+  walk: 'A preparar o próximo caso...',
 };
 
 export const OWL_STATE_LABELS: Record<OwlState, string> = {
@@ -43,6 +46,7 @@ export const OWL_STATE_LABELS: Record<OwlState, string> = {
   celebrate: 'Coruja Prolog no estado celebrate',
   wave: 'Coruja Prolog no estado wave',
   sleep: 'Coruja Prolog no estado sleep',
+  walk: 'Coruja Prolog no estado walk',
 };
 
 export function isOwlState(value: string): value is OwlState {

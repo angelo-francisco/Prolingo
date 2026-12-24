@@ -10,7 +10,7 @@ import {
   isOwlState,
 } from './owlState';
 
-test('supports all 9 required Inspector Owl states and default messages', () => {
+test('supports all 10 required Inspector Owl states and default messages', () => {
   const expected = [
     'idle',
     'happy',
@@ -21,6 +21,7 @@ test('supports all 9 required Inspector Owl states and default messages', () => 
     'celebrate',
     'wave',
     'sleep',
+    'walk',
   ] as const;
   assert.deepEqual([...OWL_STATES], [...expected]);
   for (const state of expected) {

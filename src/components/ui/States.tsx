@@ -1,11 +1,22 @@
 import { AlertCircle, RefreshCw } from 'lucide-react';
+import { PrologOwl } from '@/src/lib/prolog-owl';
 import { OwlMascot } from './OwlMascot';
 import { Button } from './Button';
 
 export function LoadingState({ message = 'A carregar...' }: { message?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-20 px-6 text-center gap-4">
-      <OwlMascot size="lg" className="animate-float-slow shadow-soft" />
+    <div className="flex flex-col items-center justify-center py-20 px-6 text-center gap-5 overflow-hidden">
+      <div className="w-64 flex flex-col items-center">
+        <PrologOwl
+          state="walk"
+          size={112}
+          speed={1.3}
+          message=""
+          showShadow={true}
+          className="loading-owl-patrol"
+        />
+        <div aria-hidden="true" className="w-52 h-0.5 rounded-full bg-border-hairline -mt-1" />
+      </div>
       <p className="text-sm font-semibold text-muted">{message}</p>
     </div>
   );

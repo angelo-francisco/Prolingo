@@ -18,8 +18,10 @@ import {
   OperationType,
   auth,
   db,
+  githubProvider,
   googleProvider,
   handleFirestoreError,
+  microsoftProvider,
 } from '@/src/services/firebase';
 import {
   getLeagueById,
@@ -599,10 +601,27 @@ async function ensureUserDocuments(fbUser: FirebaseUser): Promise<User> {
   return storedProfileToUser(profile);
 }
 
-export function buildFirebaseSession(fbUser: FirebaseUser): AuthSession {
+export type FederatedProvider = 'google' | 'github' | 'microsoft' | 'apple';
+
+function detectFirebaseProvider(fbUser: FirebaseUser): FederatedProvider {
+  for (const info of fbUser.providerData) {
+    if (info.providerId === 'github.com') return 'github';
+    if (info.providerId === 'microsoft.com') return 'microsoft';
+    if (info.providerId === 'apple.com') return 'apple';
+    if (info.providerId === 'google.com') return 'google';
+  }
+  return 'google';
+}
+
+export function buildFirebaseSession(
+  fbUser: FirebaseUser,
+  preferredProvider?: FederatedProvider
+): AuthSession {
+  const detectedProvider = preferredProvider ?? detectFirebaseProvider(fbUser);
+
   return {
     userId: fbUser.uid,
-    provider: 'google',
+    provider: detectedProvider,
     tokens: {
       accessToken: fbUser.uid,
       refreshToken: fbUser.refreshToken ?? '',
@@ -621,24 +640,35 @@ export function createFirebaseRepositories(): AppRepositories {
       },
 
       async login() {
-        throw new Error('Início de sessão por email não está ativo. Usa "Continuar com o Google".');
+        throw new Error(
+          'Início de sessão por email não está ativo. Usa Google, GitHub ou Microsoft.'
+        );
       },
 
       async loginWithProvider(provider) {
-        if (provider !== 'google') {
-          throw new Error('Atualmente apenas o login com Google está disponível.');
+        if (provider === 'apple') {
+          throw new Error('O início de sessão com a Apple está indisponível neste momento.');
         }
 
-        const result = await signInWithPopup(auth, googleProvider);
+        const authProvider =
+          provider === 'github'
+            ? githubProvider
+            : provider === 'microsoft'
+              ? microsoftProvider
+              : googleProvider;
+
+        const result = await signInWithPopup(auth, authProvider);
         const user = await ensureUserDocuments(result.user);
         return {
-          session: buildFirebaseSession(result.user),
+          session: buildFirebaseSession(result.user, provider),
           user,
         };
       },
 
       async register() {
-        throw new Error('Cria a tua conta rapidamente usando "Continuar com o Google".');
+        throw new Error(
+          'Cria a tua conta rapidamente usando Google, GitHub ou Microsoft.'
+        );
       },
 
       async logout() {

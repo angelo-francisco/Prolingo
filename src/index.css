@@ -374,8 +374,11 @@
 .prolog-owl-wrapper .owl-head,
 .prolog-owl-wrapper .owl-wing-l,
 .prolog-owl-wrapper .owl-wing-r,
+.prolog-owl-wrapper .owl-foot-l,
+.prolog-owl-wrapper .owl-foot-r,
 .prolog-owl-wrapper .owl-hat,
-.prolog-owl-wrapper .owl-tie {
+.prolog-owl-wrapper .owl-tie,
+.prolog-owl-wrapper .owl-shadow {
   transform-box: view-box;
   transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -392,11 +395,20 @@
 .prolog-owl-wrapper .owl-wing-r {
   transform-origin: 152px 132px;
 }
+.prolog-owl-wrapper .owl-foot-l {
+  transform-origin: 82px 183px;
+}
+.prolog-owl-wrapper .owl-foot-r {
+  transform-origin: 118px 183px;
+}
 .prolog-owl-wrapper .owl-hat {
   transform-origin: 100px 58px;
 }
 .prolog-owl-wrapper .owl-tie {
   transform-origin: 100px 134px;
+}
+.prolog-owl-wrapper .owl-shadow {
+  transform-origin: 100px 192px;
 }
 .prolog-owl-wrapper .owl-pupil {
   transition: transform 0.2s ease;
@@ -471,6 +483,44 @@
 }
 .prolog-owl-wrapper.state-sleep .owl-head {
   transform: translateY(7px) rotate(6deg);
+}
+
+.prolog-owl-wrapper.state-walk .owl-body {
+  animation: owl-walk-body calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-head {
+  animation: owl-walk-head calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-hat {
+  animation: owl-walk-hat calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-tie {
+  animation: owl-walk-tie calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-wing-l {
+  animation: owl-walk-wing-l calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-wing-r {
+  animation: owl-walk-wing-r calc(var(--owl-dur) * 0.85) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-foot-l {
+  animation: owl-walk-foot-l calc(var(--owl-dur) * 0.85) linear infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-foot-r {
+  animation: owl-walk-foot-r calc(var(--owl-dur) * 0.85) linear infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-shadow {
+  animation: owl-walk-shadow calc(var(--owl-dur) * 0.425) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-walk .owl-pupil {
+  transform: translateX(3px);
+}
+
+.loading-owl-patrol {
+  animation: owl-patrol-move 4.4s ease-in-out infinite;
+}
+.loading-owl-patrol svg {
+  animation: owl-patrol-flip 4.4s steps(1, end) infinite;
 }
 
 .prolog-owl-wrapper .owl-bubble {
@@ -583,6 +633,130 @@
     transform: rotate(-45deg);
   }
 }
+@keyframes owl-walk-body {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-2px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(3deg);
+  }
+}
+@keyframes owl-walk-head {
+  0%,
+  100% {
+    transform: rotate(2deg);
+  }
+  50% {
+    transform: rotate(-2deg);
+  }
+}
+@keyframes owl-walk-hat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.5deg);
+  }
+  25%,
+  75% {
+    transform: translateY(-1.5px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(0) rotate(1.5deg);
+  }
+}
+@keyframes owl-walk-tie {
+  0%,
+  100% {
+    transform: rotate(6deg);
+  }
+  50% {
+    transform: rotate(-6deg);
+  }
+}
+@keyframes owl-walk-wing-l {
+  0%,
+  100% {
+    transform: rotate(24deg);
+  }
+  50% {
+    transform: rotate(-10deg);
+  }
+}
+@keyframes owl-walk-wing-r {
+  0%,
+  100% {
+    transform: rotate(10deg);
+  }
+  50% {
+    transform: rotate(-24deg);
+  }
+}
+@keyframes owl-walk-foot-l {
+  0% {
+    transform: translateX(-11px) translateY(0) rotate(4deg);
+  }
+  25% {
+    transform: translateX(0) translateY(-9px) rotate(-14deg);
+  }
+  50% {
+    transform: translateX(11px) translateY(0) rotate(-4deg);
+  }
+  75% {
+    transform: translateX(0) translateY(0) rotate(0deg);
+  }
+  100% {
+    transform: translateX(-11px) translateY(0) rotate(4deg);
+  }
+}
+@keyframes owl-walk-foot-r {
+  0% {
+    transform: translateX(11px) translateY(0) rotate(-4deg);
+  }
+  25% {
+    transform: translateX(0) translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateX(-11px) translateY(0) rotate(4deg);
+  }
+  75% {
+    transform: translateX(0) translateY(-9px) rotate(-14deg);
+  }
+  100% {
+    transform: translateX(11px) translateY(0) rotate(-4deg);
+  }
+}
+@keyframes owl-walk-shadow {
+  0%,
+  100% {
+    transform: scaleX(1.04);
+    opacity: 0.16;
+  }
+  50% {
+    transform: scaleX(0.94);
+    opacity: 0.12;
+  }
+}
+@keyframes owl-patrol-move {
+  0%,
+  100% {
+    transform: translateX(-68px);
+  }
+  50% {
+    transform: translateX(68px);
+  }
+}
+@keyframes owl-patrol-flip {
+  0% {
+    transform: scaleX(1);
+  }
+  50% {
+    transform: scaleX(-1);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
@@ -596,12 +770,17 @@
   .animate-chip-pop,
   .progress-bar-gloss,
   .confetti-piece,
+  .loading-owl-patrol,
+  .loading-owl-patrol svg,
   .prolog-owl-wrapper .owl-body,
   .prolog-owl-wrapper .owl-head,
   .prolog-owl-wrapper .owl-wing-l,
   .prolog-owl-wrapper .owl-wing-r,
+  .prolog-owl-wrapper .owl-foot-l,
+  .prolog-owl-wrapper .owl-foot-r,
   .prolog-owl-wrapper .owl-hat,
-  .prolog-owl-wrapper .owl-tie {
+  .prolog-owl-wrapper .owl-tie,
+  .prolog-owl-wrapper .owl-shadow {
     animation: none !important;
   }
 }

@@ -76,7 +76,73 @@ export function PrologOwl({
         className="overflow-visible"
       >
         {showShadow && (
-          <ellipse cx="100" cy="192" rx="48" ry="8" fill="#1f2937" opacity="0.14" />
+          <ellipse
+            className="owl-shadow"
+            cx="100"
+            cy={state === 'walk' ? 198 : 192}
+            rx="48"
+            ry="8"
+            fill="#1f2937"
+            opacity="0.14"
+          />
+        )}
+
+        {/* Pés independentes do tronco no estado walk para ficarem sempre assentes no chão */}
+        {state === 'walk' && (
+          <>
+            <g className="owl-foot-l">
+              <line
+                x1="82"
+                y1="178"
+                x2="82"
+                y2="190"
+                stroke="#2b3a4a"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="84"
+                cy="191"
+                rx="13"
+                ry="6"
+                fill="#f38b1c"
+                stroke="#2b3a4a"
+                strokeWidth="3.5"
+              />
+              <path
+                d="M76 193 L74 197 M84 194 L84 198 M92 193 L95 197"
+                stroke="#2b3a4a"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+            </g>
+            <g className="owl-foot-r">
+              <line
+                x1="118"
+                y1="178"
+                x2="118"
+                y2="190"
+                stroke="#2b3a4a"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="120"
+                cy="191"
+                rx="13"
+                ry="6"
+                fill="#f38b1c"
+                stroke="#2b3a4a"
+                strokeWidth="3.5"
+              />
+              <path
+                d="M112 193 L110 197 M120 194 L120 198 M128 193 L131 197"
+                stroke="#2b3a4a"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+              />
+            </g>
+          </>
         )}
 
         <g className="owl-body">

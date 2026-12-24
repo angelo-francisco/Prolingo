@@ -20,3 +20,13 @@ export {
   type MapOwlPlacement,
   type MapOwlSide,
 } from './mapPlacement';
+export {
+  LOGIN_OWL_MOODS,
+  PLAYGROUND_MOODS,
+  PROLOG_SHOWCASE_ITEMS,
+  getNextMoodIndex,
+  type LoginOwlMood,
+  type OwlMoodItem,
+  type PrologQueryDemo,
+  type PrologShowcaseItem,
+} from './showcase';

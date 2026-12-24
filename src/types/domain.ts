@@ -419,7 +419,7 @@ export interface AuthTokens {
 
 export interface AuthSession {
   userId: string;
-  provider: 'email' | 'apple' | 'google';
+  provider: 'email' | 'apple' | 'google' | 'github' | 'microsoft';
   tokens: AuthTokens;
   signedInAt: string;
 }

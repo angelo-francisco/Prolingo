@@ -29,7 +29,9 @@ import type {
 export interface AuthRepository {
   getSession(): Promise<AuthSession | null>;
   login(payload: LoginPayload): Promise<{ session: AuthSession; user: User }>;
-  loginWithProvider(provider: 'apple' | 'google'): Promise<{ session: AuthSession; user: User }>;
+  loginWithProvider(
+    provider: 'apple' | 'google' | 'github' | 'microsoft'
+  ): Promise<{ session: AuthSession; user: User }>;
   register(payload: RegisterPayload): Promise<{ session: AuthSession; user: User }>;
   logout(): Promise<void>;
 }

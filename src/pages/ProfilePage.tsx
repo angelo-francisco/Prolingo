@@ -12,15 +12,12 @@ import {
   Network,
   Settings,
   Swords,
-  Trophy,
   Zap,
 } from 'lucide-react';
 import {
   useAchievements,
   useCourse,
-  useGlobalLeaderboard,
   useRecentActivity,
-  useSendChallengeMutation,
   useUpdateProfileMutation,
   useUserProfile,
   useUserStats,
@@ -34,6 +31,7 @@ import { ErrorState, LoadingState } from '@/src/components/ui/States';
 import { useUiStore } from '@/src/stores/uiStore';
 import { formatLearningTime, formatNumberPt } from '@/src/engine/levelEngine';
 import { getWeekdayIndexMondayFirst } from '@/src/engine/streakEngine';
+import { formatMemberSince } from '@/src/lib/dateFormat';
 import { updateProfileSchema } from '@/src/validation/schemas';
 import { ROUTES } from '@/src/types/navigation';
 import type { AvatarKey } from '@/src/types/domain';
@@ -53,9 +51,7 @@ export function ProfilePage() {
   const { data: activities } = useRecentActivity();
   const { data: course } = useCourse();
   const { data: achievementsData } = useAchievements();
-  const { data: rankingData } = useGlobalLeaderboard('xp');
   const updateProfileMutation = useUpdateProfileMutation();
-  const challengeMutation = useSendChallengeMutation();
   const showToast = useUiStore((s) => s.showToast);
 
   const [editOpen, setEditOpen] = useState(false);
@@ -67,8 +63,6 @@ export function ProfilePage() {
   if (isLoading) return <LoadingState message="A carregar perfil..." />;
   if (isError || !user || !stats) return <ErrorState onRetry={() => void refetch()} />;
 
-  const meInRanking = rankingData?.currentUserEntry ?? null;
-  const topFour = rankingData?.entries.slice(0, 4) ?? [];
   const allLessons = course?.chapters.flatMap((c) => c.units.flatMap((u) => u.lessons)) ?? [];
   const completedCount = allLessons.filter((l) => l.status === 'completed').length;
   const unlockedIds = new Set(
@@ -157,8 +151,8 @@ export function ProfilePage() {
             </span>
           </div>
           <p className="text-sm font-medium text-muted">
-            {user.username.startsWith('@') ? user.username : `@${user.username}`} · Membro desde{' '}
-            {user.joinedAt}
+            {user.username.startsWith('@') ? user.username : `@${user.username}`} ·{' '}
+            {formatMemberSince(user.joinedAt)}
           </p>
         </div>
 
@@ -345,122 +339,6 @@ export function ProfilePage() {
                 );
               })}
             </div>
-          </section>
-
-          {/* Prolog Mastery Bars */}
-          <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-xl font-bold text-ink">Maestria Prolog</h2>
-              <span className="text-xs font-extrabold text-primary">Nível {stats.level}</span>
-            </div>
-            <div className="flex flex-col gap-4">
-              {stats.masterySkills.map((skill) => (
-                <div key={skill.id} className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-xs font-extrabold">
-                    <span className="text-ink">{skill.label}</span>
-                    <span
-                      className={`tabular-nums ${
-                        skill.percent === 100
-                          ? 'text-success'
-                          : skill.percent >= 50
-                          ? 'text-primary'
-                          : 'text-muted'
-                      }`}
-                    >
-                      {skill.percent}%
-                    </span>
-                  </div>
-                  <ProgressBar
-                    value={skill.percent}
-                    max={100}
-                    height="md"
-                    tone={skill.percent === 100 ? 'success' : 'primary'}
-                    ariaLabel={skill.label}
-                  />
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Global Ranking Strip + Top 4 */}
-          <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5 min-w-0">
-                <div className="w-11 h-11 rounded-full bg-surface-butter text-amber-600 flex items-center justify-center shrink-0">
-                  <Trophy className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-bold text-ink truncate">
-                      Ranking Global
-                    </h2>
-                    <span className="text-xs font-extrabold text-primary tabular-nums">
-                      #{meInRanking?.position ?? '-'}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-muted tabular-nums">
-                    {formatNumberPt(stats.totalXp)} XP total · {stats.streakDays}{' '}
-                    {stats.streakDays === 1 ? 'dia' : 'dias'} de ofensiva
-                  </p>
-                </div>
-              </div>
-              <Link
-                to={ROUTES.leagues}
-                className="text-xs sm:text-sm font-extrabold text-primary hover:opacity-80 whitespace-nowrap shrink-0"
-              >
-                Ver ranking
-              </Link>
-            </div>
-
-            {topFour.length > 0 && (
-              <div className="flex flex-col gap-2.5 pt-2 border-t border-border-hairline">
-                {topFour.map((peer) => (
-                  <div
-                    key={peer.userId}
-                    className={`rounded-2xl p-3 flex items-center justify-between gap-3 ${
-                      peer.isCurrentUser ? 'bg-primary-soft' : 'bg-surface-subtle/60'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span className="w-6 text-center font-display font-bold text-sm tabular-nums text-muted">
-                        #{peer.position}
-                      </span>
-                      <Avatar
-                        avatarKey={peer.avatarKey}
-                        photoURL={peer.photoURL}
-                        name={peer.displayName}
-                        size="md"
-                      />
-                      <div className="min-w-0">
-                        <p className="text-sm font-extrabold text-ink truncate">
-                          {peer.displayName}
-                        </p>
-                        <p className="text-xs font-semibold text-muted tabular-nums">
-                          {formatNumberPt(peer.totalXp)} XP · {peer.streakDays}d de ofensiva
-                        </p>
-                      </div>
-                    </div>
-                    {peer.isCurrentUser ? (
-                      <span className="text-[11px] font-extrabold text-primary uppercase pr-2">
-                        Tu
-                      </span>
-                    ) : (
-                      <Button
-                        variant="surface"
-                        size="sm"
-                        onClick={() => {
-                          void challengeMutation
-                            .mutateAsync(peer.username)
-                            .then((res) => showToast(res.message, 'success'));
-                        }}
-                      >
-                        Desafiar
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
           </section>
 
           {/* Recent Activity */}

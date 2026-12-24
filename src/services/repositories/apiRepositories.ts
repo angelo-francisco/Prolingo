@@ -1,5 +1,10 @@
 import { signInWithPopup, signOut } from 'firebase/auth';
-import { auth, googleProvider } from '@/src/services/firebase';
+import {
+  auth,
+  githubProvider,
+  googleProvider,
+  microsoftProvider,
+} from '@/src/services/firebase';
 import { buildFirebaseSession } from './firebaseRepositories';
 import type {
   Achievement,
@@ -81,11 +86,18 @@ export function createApiRepositories(): AppRepositories {
       },
 
       async loginWithProvider(provider) {
-        if (provider !== 'google') {
-          throw new Error('Atualmente apenas o login com Google está disponível.');
+        if (provider === 'apple') {
+          throw new Error('O início de sessão com a Apple está indisponível neste momento.');
         }
 
-        const result = await signInWithPopup(auth, googleProvider);
+        const authProvider =
+          provider === 'github'
+            ? githubProvider
+            : provider === 'microsoft'
+              ? microsoftProvider
+              : googleProvider;
+
+        const result = await signInWithPopup(auth, authProvider);
         const token = await result.user.getIdToken(true);
         const response = await fetch(`${API_PREFIX}/auth/bootstrap`, {
           method: 'POST',

@@ -2,6 +2,7 @@
  * Platform-independent route definitions for web (React Router) and future React Native (Expo Router / React Navigation).
  */
 export const ROUTES = {
+  home: '/',
   loading: '/loading',
   login: '/entrar',
   register: '/registar',

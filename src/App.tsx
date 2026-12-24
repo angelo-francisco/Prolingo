@@ -7,6 +7,7 @@ import { AppShell } from '@/src/components/layout/AppShell';
 import { ToastViewport } from '@/src/components/ui/ToastViewport';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { LoadingScreen } from '@/src/pages/LoadingScreen';
+import { LandingPage } from '@/src/pages/LandingPage';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { RegisterPage } from '@/src/pages/RegisterPage';
 import { OnboardingPage } from '@/src/pages/OnboardingPage';
@@ -123,9 +124,16 @@ function AppRoutes() {
         <Route path={ROUTES.settings} element={<SettingsPage />} />
       </Route>
 
-      {/* Default entry: unauthenticated users start on the initial login/home page */}
-      <Route path="/" element={<Navigate to={session ? ROUTES.map : ROUTES.login} replace />} />
-      <Route path="*" element={<Navigate to={session ? ROUTES.map : ROUTES.login} replace />} />
+      {/* Default entry: unauthenticated visitors see the minimalist landing page */}
+      <Route
+        path={ROUTES.home}
+        element={
+          <RedirectIfAuthed>
+            <LandingPage />
+          </RedirectIfAuthed>
+        }
+      />
+      <Route path="*" element={<Navigate to={session ? ROUTES.map : ROUTES.home} replace />} />
     </Routes>
   );
 }
