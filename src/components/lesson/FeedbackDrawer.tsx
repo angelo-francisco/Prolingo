@@ -1,5 +1,6 @@
-import { AlertCircle, ArrowRight, CheckCircle2, Heart, Lightbulb } from 'lucide-react';
+import { ArrowRight, Lightbulb } from 'lucide-react';
 import { WRONG_ANSWER_XP_PENALTY, type QuestionEvaluation } from '@/src/engine/questionEngine';
+import { PrologOwl, getFeedbackOwlState } from '@/src/lib/prolog-owl';
 
 interface FeedbackDrawerProps {
   evaluation: QuestionEvaluation;
@@ -34,19 +35,13 @@ export function FeedbackDrawer({
       >
         <div className="max-w-2xl mx-auto flex flex-col gap-4">
           <div className="flex items-start gap-3.5">
-            <div
-              className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 animate-celebrate-pop ${
-                isCorrect
-                  ? 'bg-success-soft text-success'
-                  : 'bg-error-soft text-error'
-              }`}
-            >
-              {isCorrect ? (
-                <CheckCircle2 className="w-6 h-6 stroke-[2.5]" />
-              ) : (
-                <AlertCircle className="w-6 h-6 stroke-[2.5]" />
-              )}
-            </div>
+            <PrologOwl
+              state={getFeedbackOwlState(isCorrect, Boolean(!isCorrect && hint))}
+              size={68}
+              message=""
+              showShadow={false}
+              className="shrink-0 -mt-1"
+            />
 
             <div className="flex-1 min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -59,8 +54,7 @@ export function FeedbackDrawer({
                 </h2>
                 {!isCorrect && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-soft text-error text-xs font-extrabold tabular-nums">
-                    <Heart className="w-3.5 h-3.5 fill-error" />
-                    -1 vida · -{WRONG_ANSWER_XP_PENALTY} XP
+                    -{WRONG_ANSWER_XP_PENALTY} XP
                   </span>
                 )}
               </div>

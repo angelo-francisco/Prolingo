@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Check, Flame, Heart, Lock, Play, Star, Trophy, Zap } from 'lucide-react';
+import { Check, Flame, Lock, Play, Star, Trophy, Zap } from 'lucide-react';
 import {
   useClaimBonusMutation,
   useCourse,
@@ -8,38 +8,33 @@ import {
   useUserStats,
 } from '@/src/hooks/queries';
 import { Avatar } from '@/src/components/ui/Avatar';
-import { OwlMascot } from '@/src/components/ui/OwlMascot';
-import { Modal } from '@/src/components/ui/Modal';
-import { Button } from '@/src/components/ui/Button';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
+import {
+  PrologOwl,
+  computeChapterOwlPlacements,
+  stripLessonNumber,
+  type MapOwlPlacement,
+} from '@/src/lib/prolog-owl';
 import { useUiStore } from '@/src/stores/uiStore';
 import { formatNumberPt } from '@/src/engine/levelEngine';
 import { ROUTES } from '@/src/types/navigation';
 import type { Chapter, Lesson } from '@/src/types/domain';
 
-const OWL_TIPS = [
-  'Mais uma lição para dominar unificação!',
-  'Dica: variáveis em Prolog começam com MAIÚSCULA.',
-  'Mantém a tua ofensiva ativa todos os dias.',
-  'Átomos como tom e ana começam em minúsculas.',
-];
+// Shared 1:1 coordinate system between the SVG road and the circular node buttons.
+const MAP_WIDTH = 360;
+const ROW_HEIGHT = 196;
 
-function getNodeX(offset: Lesson['offset']): number {
-  if (offset === 'left') return 110;
-  if (offset === 'right') return 290;
-  return 200;
+function getNodeCenter(offset: Lesson['offset'], index: number): { x: number; y: number } {
+  const x = offset === 'left' ? 72 : offset === 'right' ? 288 : 180;
+  const y = ROW_HEIGHT / 2 + index * ROW_HEIGHT;
+  return { x, y };
 }
 
-function ChapterWindingPath({ lessons }: { lessons: Lesson[] }) {
+function ChapterWindingPath({ lessons, totalHeight }: { lessons: Lesson[]; totalHeight: number }) {
   if (lessons.length < 2) return null;
 
-  const stepY = 148;
-  const startY = 64;
-  const totalHeight = startY * 2 + (lessons.length - 1) * stepY;
-
   const points = lessons.map((lesson, idx) => ({
-    x: getNodeX(lesson.offset),
-    y: startY + idx * stepY,
+    ...getNodeCenter(lesson.offset, idx),
     completed: lesson.status === 'completed',
   }));
 
@@ -58,21 +53,24 @@ function ChapterWindingPath({ lessons }: { lessons: Lesson[] }) {
       const prev = points[i - 1];
       const cur = points[i];
       const midY = (prev.y + cur.y) / 2;
-      completedSegments.push(`M ${prev.x} ${prev.y} C ${prev.x} ${midY}, ${cur.x} ${midY}, ${cur.x} ${cur.y}`);
+      completedSegments.push(
+        `M ${prev.x} ${prev.y} C ${prev.x} ${midY}, ${cur.x} ${midY}, ${cur.x} ${cur.y}`
+      );
     }
   }
 
   return (
     <svg
       aria-hidden="true"
-      className="absolute inset-0 w-full h-full pointer-events-none"
-      viewBox={`0 0 400 ${totalHeight}`}
-      preserveAspectRatio="none"
+      className="absolute inset-0 pointer-events-none"
+      width={MAP_WIDTH}
+      height={totalHeight}
+      viewBox={`0 0 ${MAP_WIDTH} ${totalHeight}`}
       fill="none"
     >
-      <path d={fullPath} stroke="#EBE3DC" strokeWidth="6" strokeLinecap="round" />
+      <path d={fullPath} stroke="#EBE3DC" strokeWidth="8" strokeLinecap="round" />
       {completedSegments.map((seg, i) => (
-        <path key={i} d={seg} stroke="#F6AD85" strokeWidth="6" strokeLinecap="round" />
+        <path key={i} d={seg} stroke="#F6AD85" strokeWidth="8" strokeLinecap="round" />
       ))}
     </svg>
   );
@@ -87,8 +85,9 @@ export function LearningMapPage() {
   const showToast = useUiStore((s) => s.showToast);
   const triggerConfetti = useUiStore((s) => s.triggerConfetti);
 
-  const [selectedLesson, setSelectedLesson] = useState<Lesson | null>(null);
-  const [tipIndex, setTipIndex] = useState(0);
+  const [hoveredLessonId, setHoveredLessonId] = useState<string | null>(null);
+  const [hoveredOwlId, setHoveredOwlId] = useState<string | null>(null);
+  const [reloadSeed] = useState(() => Math.floor(Math.random() * 1000));
 
   if (isLoading) return <LoadingState message="A preparar o mapa de aventura..." />;
   if (isError || !course) return <ErrorState onRetry={() => void refetch()} />;
@@ -99,7 +98,11 @@ export function LearningMapPage() {
   async function handleNodeClick(lesson: Lesson) {
     if (lesson.kind === 'special') {
       if (lesson.status === 'locked') {
-        showToast('Conclui o Nível 2 para desbloquear este Desafio Estrela.');
+        showToast(
+          lesson.id === 'l-estrela-2'
+            ? 'Derrota o Chefe de Backtracking para desbloquear este Desafio Estrela.'
+            : 'Conclui Consultas Simples para desbloquear este Desafio Estrela.'
+        );
         return;
       }
       if (lesson.status === 'completed') {
@@ -113,63 +116,160 @@ export function LearningMapPage() {
           showToast(`Desafio Estrela aberto! +${res.xpEarned} XP`, 'success', true);
         }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : 'Não foi possível resgatar o bónus.', 'error');
+        showToast(
+          err instanceof Error ? err.message : 'Não foi possível resgatar o bónus.',
+          'error'
+        );
       }
       return;
     }
-    setSelectedLesson(lesson);
+
+    if (lesson.status === 'locked') {
+      showToast('Completa o nível anterior para desbloquear esta lição.');
+      return;
+    }
+
+    navigate(ROUTES.lesson(lesson.id));
   }
 
-  function getOffsetClass(offset: Lesson['offset']) {
-    if (offset === 'left') return '-translate-x-14 sm:-translate-x-24';
-    if (offset === 'right') return 'translate-x-14 sm:translate-x-24';
-    return '';
+  function renderHoverTooltip(lesson: Lesson, rowIndex: number) {
+    const isCompleted = lesson.status === 'completed';
+    const isCurrent = lesson.status === 'current';
+    const statusText = isCompleted ? 'Concluído' : isCurrent ? 'Disponível' : 'Bloqueado';
+    const statusColor = isCompleted
+      ? 'text-success'
+      : isCurrent
+      ? 'text-primary'
+      : 'text-muted';
+    const showBelow = rowIndex === 0;
+
+    return (
+      <div
+        role="tooltip"
+        className={`absolute left-1/2 -translate-x-1/2 z-40 w-56 bg-surface rounded-2xl shadow-float border border-border-hairline px-4 py-3 text-left pointer-events-none animate-pop-in ${
+          showBelow ? 'top-full mt-12' : 'bottom-full mb-10'
+        }`}
+      >
+        <p className={`text-[10px] font-extrabold uppercase tracking-wider ${statusColor}`}>
+          {statusText}
+        </p>
+        <p className="font-display text-sm font-bold text-ink leading-snug mt-0.5">
+          {stripLessonNumber(lesson.title)}
+        </p>
+        <p className="text-xs font-bold text-muted tabular-nums mt-1.5">
+          +{lesson.xpReward} XP
+          {lesson.kind !== 'special'
+            ? ` · ${lesson.questions.length} exercícios · ~${lesson.estimatedMinutes} min`
+            : ' · Recompensa especial'}
+        </p>
+      </div>
+    );
   }
 
-  function renderNode(lesson: Lesson, showOwlCompanion: boolean) {
-    // STRICT CHECKMARK RULE: Only completed lessons/claimed bonuses show Check.
+  function renderMapOwl(placement: MapOwlPlacement) {
+    const isHovered = hoveredOwlId === placement.lessonId;
+    const nodeCenter = getNodeCenter(
+      placement.isOuter ? 'center' : placement.side === 'right' ? 'left' : 'right',
+      placement.rowIndex
+    );
+
+    const owlX = placement.isOuter
+      ? placement.side === 'right'
+        ? MAP_WIDTH + 68
+        : -68
+      : placement.side === 'right'
+      ? 282
+      : 78;
+
+    const showBubble = placement.bubbleMode === 'always' || isHovered;
+    const bubblePosClass =
+      placement.bubblePosition === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
+
+    return (
+      <div
+        key={`owl-${placement.lessonId}`}
+        className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+          isHovered ? 'z-30' : 'z-10'
+        } ${placement.isOuter ? 'hidden md:flex' : 'flex'} flex-col items-center`}
+        style={{ left: owlX, top: nodeCenter.y }}
+        onMouseEnter={
+          placement.bubbleMode === 'hover'
+            ? () => setHoveredOwlId(placement.lessonId)
+            : undefined
+        }
+        onMouseLeave={
+          placement.bubbleMode === 'hover'
+            ? () => setHoveredOwlId((cur) => (cur === placement.lessonId ? null : cur))
+            : undefined
+        }
+      >
+        <div className="relative flex flex-col items-center">
+          <div
+            className={`absolute ${bubblePosClass} left-1/2 -translate-x-1/2 w-40 rounded-2xl bg-surface border-2 border-[#2b3a4a] shadow-[0_3px_0_#2b3a4a] px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-ink pointer-events-none transition-opacity duration-150 ${
+              showBubble ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            {placement.message}
+          </div>
+          <PrologOwl
+            state={placement.state}
+            size={placement.size}
+            message=""
+            showShadow={true}
+            label={`Inspetor Coruja (${placement.state})`}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  function renderNode(lesson: Lesson, rowIndex: number) {
     const isCompleted = lesson.status === 'completed';
     const isCurrent = lesson.status === 'current';
     const isLocked = lesson.status === 'locked';
     const isSpecial = lesson.kind === 'special';
     const isBoss = lesson.kind === 'boss';
+    const center = getNodeCenter(lesson.offset, rowIndex);
+    const isHovered = hoveredLessonId === lesson.id;
+    const cleanTitle = stripLessonNumber(lesson.title);
+    const cleanShortLabel = stripLessonNumber(lesson.shortLabel);
 
     return (
       <div
         key={lesson.id}
-        className={`relative flex flex-col items-center gap-2.5 ${getOffsetClass(lesson.offset)}`}
+        className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+          isHovered ? 'z-50' : 'z-20'
+        }`}
+        style={{ left: center.x, top: center.y }}
+        onMouseEnter={() => setHoveredLessonId(lesson.id)}
+        onMouseLeave={() => setHoveredLessonId((cur) => (cur === lesson.id ? null : cur))}
       >
-        {showOwlCompanion && isCurrent && !isSpecial && (
-          <button
-            type="button"
-            onClick={() => setTipIndex((i) => (i + 1) % OWL_TIPS.length)}
-            className="hidden md:flex items-center gap-3 bg-surface rounded-2xl p-2.5 pr-4 shadow-soft absolute left-full ml-8 top-6 w-56 text-left animate-float-slow hover:scale-[1.02] transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <OwlMascot size="md" />
-            <p className="text-xs font-semibold text-ink leading-snug">{OWL_TIPS[tipIndex]}</p>
-          </button>
-        )}
-
-        {isCurrent && (
-          <span className="text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-surface text-primary shadow-soft">
-            {isSpecial ? 'Bónus disponível' : 'Começar agora'}
-          </span>
-        )}
-
+        {/* Anchor wrapper strictly wraps the circle so its geometric center sits at (center.x, center.y). */}
         <div className="relative flex items-center justify-center">
+
+          {isCurrent && !isHovered && (
+            <span className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-surface text-primary shadow-soft whitespace-nowrap pointer-events-none">
+              {isSpecial ? 'Bónus disponível' : 'Começar agora'}
+            </span>
+          )}
+
+          {isHovered && renderHoverTooltip(lesson, rowIndex)}
+
           {isCurrent && (
             <span
               aria-hidden="true"
-              className="absolute inset-0 rounded-full bg-primary/25 animate-pulse-ring"
+              className="absolute inset-0 rounded-full bg-primary/25 animate-pulse-ring pointer-events-none"
             />
           )}
 
           <button
             type="button"
             onClick={() => void handleNodeClick(lesson)}
-            aria-label={`${lesson.title} (${
+            onFocus={() => setHoveredLessonId(lesson.id)}
+            onBlur={() => setHoveredLessonId((cur) => (cur === lesson.id ? null : cur))}
+            aria-label={`${cleanTitle} (${
               isCompleted ? 'Concluído' : isCurrent ? 'Atual' : 'Bloqueado'
-            })`}
+            }) · +${lesson.xpReward} XP`}
             className={`relative z-10 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 cursor-pointer ${
               isCompleted
                 ? 'node-success w-16 h-16 bg-success text-white'
@@ -178,9 +278,9 @@ export function LearningMapPage() {
                 : isSpecial && isLocked
                 ? 'node-locked w-16 h-16 bg-surface text-muted'
                 : isCurrent
-                ? 'node-primary w-24 h-24 bg-primary text-white'
+                ? 'node-primary w-20 h-20 bg-primary text-white'
                 : isBoss
-                ? 'node-locked w-22 h-22 bg-surface text-muted'
+                ? 'node-locked w-[76px] h-[76px] bg-surface text-muted'
                 : 'node-locked w-16 h-16 bg-surface text-muted'
             }`}
           >
@@ -188,33 +288,33 @@ export function LearningMapPage() {
               <Check className="w-8 h-8 stroke-[3]" />
             ) : isSpecial ? (
               isCurrent ? (
-                <Star className="w-9 h-9 fill-white" />
+                <Star className="w-8 h-8 fill-white" />
               ) : (
                 <Lock className="w-6 h-6" />
               )
             ) : isBoss ? (
-              <Trophy className={`w-9 h-9 ${isCurrent ? 'text-white' : 'text-amber-600/70'}`} />
+              <Trophy className={`w-8 h-8 ${isCurrent ? 'text-white' : 'text-amber-600/70'}`} />
             ) : isCurrent ? (
-              <Play className="w-10 h-10 fill-white ml-1" />
+              <Play className="w-9 h-9 fill-white ml-1" />
             ) : (
               <Lock className="w-6 h-6" />
             )}
           </button>
-        </div>
 
-        <span
-          className={`text-xs font-extrabold px-3.5 py-1.5 rounded-full bg-surface shadow-soft whitespace-nowrap ${
-            isCompleted
-              ? 'text-success'
-              : isSpecial && isCurrent
-              ? 'text-butter-ink bg-surface-butter'
-              : isLocked
-              ? 'text-muted'
-              : 'text-ink'
-          }`}
-        >
-          {lesson.shortLabel}
-        </span>
+          <span
+            className={`absolute top-full mt-2.5 left-1/2 -translate-x-1/2 text-xs font-extrabold px-3.5 py-1 rounded-full bg-surface shadow-soft whitespace-nowrap pointer-events-none ${
+              isCompleted
+                ? 'text-success'
+                : isSpecial && isCurrent
+                ? 'text-butter-ink bg-surface-butter'
+                : isLocked
+                ? 'text-muted'
+                : 'text-ink'
+            }`}
+          >
+            {cleanShortLabel}
+          </span>
+        </div>
       </div>
     );
   }
@@ -223,6 +323,12 @@ export function LearningMapPage() {
     const chapterLessons = chapter.units.flatMap((u) => u.lessons);
     const chapterCompleted = chapterLessons.filter((l) => l.status === 'completed').length;
     const isAltBg = chapterIndex % 2 === 1;
+    const totalHeight = Math.max(ROW_HEIGHT, chapterLessons.length * ROW_HEIGHT);
+    const owlPlacements = computeChapterOwlPlacements(
+      chapterLessons,
+      chapterIndex,
+      reloadSeed
+    );
     const badgeColor =
       chapterIndex === 0
         ? 'text-primary'
@@ -234,11 +340,11 @@ export function LearningMapPage() {
       <section
         key={chapter.id}
         aria-label={chapter.kicker}
-        className={`w-full pt-12 pb-20 px-4 ${
+        className={`w-full pt-12 pb-24 px-4 overflow-x-clip ${
           chapterIndex > 0 ? 'border-t border-border-hairline' : ''
         } ${isAltBg ? 'bg-surface-subtle/50' : ''}`}
       >
-        <div className="max-w-xl mx-auto text-center flex flex-col items-center gap-2 mb-12">
+        <div className="max-w-xl mx-auto text-center flex flex-col items-center gap-2 mb-10">
           <span
             className={`text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1.5 rounded-full bg-surface shadow-soft ${badgeColor}`}
           >
@@ -261,10 +367,11 @@ export function LearningMapPage() {
           </p>
         </div>
 
-        <div className="relative max-w-xl mx-auto flex flex-col items-center">
-          <ChapterWindingPath lessons={chapterLessons} />
-          <div className="relative z-10 w-full flex flex-col items-center gap-12 py-4">
-            {chapterLessons.map((lesson) => renderNode(lesson, true))}
+        <div className="relative mx-auto" style={{ width: MAP_WIDTH, height: totalHeight }}>
+          <ChapterWindingPath lessons={chapterLessons} totalHeight={totalHeight} />
+          <div className="relative z-10 w-full h-full">
+            {owlPlacements.map((placement) => renderMapOwl(placement))}
+            {chapterLessons.map((lesson, idx) => renderNode(lesson, idx))}
           </div>
         </div>
       </section>
@@ -272,8 +379,8 @@ export function LearningMapPage() {
   }
 
   return (
-    <div className="w-full flex flex-col">
-      {/* Floating HUD */}
+    <div className="w-full flex flex-col overflow-x-clip">
+      {/* Floating HUD (no lives/hearts) */}
       <div className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-3 pointer-events-none">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
           <Link
@@ -315,66 +422,11 @@ export function LearningMapPage() {
               <Zap className="w-4 h-4 text-amber-500 fill-amber-500" />
               <span>{formatNumberPt(stats?.totalXp ?? 0)} XP</span>
             </div>
-            <div
-              className="bg-surface shadow-soft rounded-full px-3.5 py-2 flex items-center gap-1.5 text-xs font-extrabold tabular-nums"
-              title="Vidas restantes"
-            >
-              <Heart className="w-4 h-4 text-error fill-error" />
-              <span>{stats?.hearts ?? 5}</span>
-            </div>
           </div>
         </div>
       </div>
 
-      {/* Render ALL 3 chapters (12 levels total) */}
       {course.chapters.map((chapter, idx) => renderChapter(chapter, idx))}
-
-      {/* Lesson Preview Modal */}
-      <Modal
-        open={Boolean(selectedLesson)}
-        onClose={() => setSelectedLesson(null)}
-        subtitle={
-          selectedLesson
-            ? selectedLesson.status === 'completed'
-              ? `Concluído · +${selectedLesson.xpReward} XP`
-              : selectedLesson.status === 'current'
-              ? `Lição Atual · +${selectedLesson.xpReward} XP`
-              : 'Bloqueado · Completa o nível anterior'
-            : undefined
-        }
-        title={selectedLesson?.title ?? ''}
-      >
-        {selectedLesson && (
-          <div className="flex flex-col gap-4">
-            <pre className="font-code text-xs sm:text-sm bg-ground text-ink rounded-2xl p-4 overflow-x-auto border border-border-hairline">
-              {selectedLesson.codePreview}
-            </pre>
-            <p className="text-sm text-muted leading-relaxed">{selectedLesson.description}</p>
-            <p className="text-xs font-bold text-muted">
-              {selectedLesson.questions.length} exercícios · ~{selectedLesson.estimatedMinutes} min
-            </p>
-            {selectedLesson.status === 'locked' ? (
-              <Button variant="surface" fullWidth onClick={() => setSelectedLesson(null)}>
-                Voltar ao mapa
-              </Button>
-            ) : (
-              <Button
-                variant="primary"
-                size="lg"
-                fullWidth
-                onClick={() => {
-                  const target = ROUTES.lesson(selectedLesson.id);
-                  setSelectedLesson(null);
-                  navigate(target);
-                }}
-              >
-                <Play className="w-4 h-4 fill-white" />
-                {selectedLesson.status === 'completed' ? 'Praticar novamente' : 'Iniciar lição'}
-              </Button>
-            )}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

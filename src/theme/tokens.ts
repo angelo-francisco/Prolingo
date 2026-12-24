@@ -41,7 +41,7 @@ export const RADII = {
 } as const;
 
 export const AVATAR_ASSETS = {
-  owl: '/src/assets/images/avatar_inspector_1798067967077.jpg',
+  owl: '/assets/aistudio/favicon-256x256_ef725847.png',
   lucas: '/src/assets/images/avatar_lucas_1798067966867.jpg',
   karenm: '/src/assets/images/avatar_karenm_1798067967345.jpg',
   morcela: '/src/assets/images/avatar_morcela_1798067967282.jpg',

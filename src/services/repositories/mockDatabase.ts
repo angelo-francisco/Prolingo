@@ -443,7 +443,7 @@ export const MISSION_DEFINITIONS: Mission[] = [
     id: 'm-special-unification',
     category: 'special',
     title: 'Mestre da Unificação',
-    description: 'Conclui a lição de unificação sem perder vidas',
+    description: 'Conclui a lição de unificação com precisão',
     xpReward: 180,
     target: 1,
     unitLabel: 'desafio',

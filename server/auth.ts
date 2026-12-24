@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { getFirebaseConfig } from './firebaseConfig.ts';
 
@@ -15,6 +16,21 @@ export interface AuthedRequest extends Request {
 }
 
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]{1,128}$/;
+const TOKEN_CACHE_TTL_MS = 60_000;
+const tokenCache = new Map<string, { user: Omit<AuthenticatedUser, 'idToken'>; expiresAt: number }>();
+
+function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function pruneTokenCache(now: number): void {
+  if (tokenCache.size <= 200) return;
+  for (const [key, entry] of tokenCache.entries()) {
+    if (entry.expiresAt <= now) {
+      tokenCache.delete(key);
+    }
+  }
+}
 
 export function isValidId(value: string): boolean {
   return SAFE_ID_PATTERN.test(value);
@@ -33,8 +49,16 @@ interface IdentityToolkitLookupResponse {
 /**
  * Verifies the caller's Firebase ID Token against Google Identity Toolkit REST API.
  * Enforces emailVerified === true to match firestore.rules.
+ * Uses a short 60s SHA-256-keyed cache to avoid redundant network latency on rapid requests.
  */
 async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser | null> {
+  const now = Date.now();
+  const cacheKey = hashToken(idToken);
+  const cached = tokenCache.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return { ...cached.user, idToken };
+  }
+
   const { apiKey } = getFirebaseConfig();
   const url = `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`;
 
@@ -45,6 +69,7 @@ async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser
   });
 
   if (!response.ok) {
+    tokenCache.delete(cacheKey);
     return null;
   }
 
@@ -54,12 +79,19 @@ async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser
     return null;
   }
 
-  return {
+  const verifiedUser: Omit<AuthenticatedUser, 'idToken'> = {
     uid: user.localId,
     email: user.email ?? '',
     emailVerified: Boolean(user.emailVerified),
     displayName: user.displayName,
     photoURL: user.photoUrl,
+  };
+
+  pruneTokenCache(now);
+  tokenCache.set(cacheKey, { user: verifiedUser, expiresAt: now + TOKEN_CACHE_TTL_MS });
+
+  return {
+    ...verifiedUser,
     idToken,
   };
 }

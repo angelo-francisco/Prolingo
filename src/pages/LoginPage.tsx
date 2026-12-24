@@ -12,7 +12,7 @@ import { useUiStore } from '@/src/stores/uiStore';
 const HIGHLIGHTS = [
   {
     icon: CheckCircle2,
-    text: '12 níveis interativos de Prolog em 3 capítulos',
+    text: '15 níveis interativos de Prolog em 3 capítulos',
   },
   {
     icon: Trophy,

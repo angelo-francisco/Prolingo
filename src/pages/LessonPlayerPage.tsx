@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowDown,
@@ -12,13 +12,10 @@ import {
   CheckCircle2,
   GripVertical,
   Lightbulb,
+  Play,
   X,
 } from 'lucide-react';
-import {
-  useLesson,
-  useSubmitLessonMutation,
-  useUserStats,
-} from '@/src/hooks/queries';
+import { useLesson, useSubmitLessonMutation } from '@/src/hooks/queries';
 import { useLessonSessionStore } from '@/src/stores/lessonSessionStore';
 import { useUiStore } from '@/src/stores/uiStore';
 import {
@@ -29,7 +26,7 @@ import {
   type CodeTestResult,
   type QuestionAnswerInput,
 } from '@/src/engine/questionEngine';
-import { OwlMascot } from '@/src/components/ui/OwlMascot';
+import { PrologOwl, getLessonIntroOwlState } from '@/src/lib/prolog-owl';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
 import { CodeCard } from '@/src/components/lesson/CodeCard';
 import { FeedbackDrawer } from '@/src/components/lesson/FeedbackDrawer';
@@ -87,64 +84,127 @@ function getExerciseKicker(question: Question): string {
   }
 }
 
+const MAX_MATCHING_ERRORS = 3;
+
 function MatchingPairsBoard({
   question,
-  value,
   disabled,
-  onChange,
+  onComplete,
 }: {
   question: MatchingPairsQuestion;
-  value: Record<string, string>;
   disabled: boolean;
-  onChange: (next: Record<string, string>) => void;
+  onComplete: (outcome: {
+    isCorrect: boolean;
+    matches: Record<string, string>;
+    wrongAttempts: number;
+  }) => void;
 }) {
   const [activeLeft, setActiveLeft] = useState<string | null>(null);
+  const [matchedPairs, setMatchedPairs] = useState<Record<string, string>>({});
+  const [wrongFlash, setWrongFlash] = useState<{ leftId: string; rightId: string } | null>(null);
+  const [wrongAttempts, setWrongAttempts] = useState(0);
+  const [lockedOut, setLockedOut] = useState(false);
+  const flashTimerRef = useRef<number | null>(null);
+
   const shuffledRight = useMemo(
     () => deterministicShuffle(question.pairs, question.id),
     [question.pairs, question.id]
   );
-  const usedRightIds = new Set(Object.values(value));
+
+  useEffect(() => {
+    setActiveLeft(null);
+    setMatchedPairs({});
+    setWrongFlash(null);
+    setWrongAttempts(0);
+    setLockedOut(false);
+    return () => {
+      if (flashTimerRef.current !== null) {
+        window.clearTimeout(flashTimerRef.current);
+      }
+    };
+  }, [question.id]);
+
+  const usedRightIds = new Set(Object.values(matchedPairs));
+  const isBoardLocked = disabled || lockedOut || Boolean(wrongFlash);
 
   function handleSelectLeft(id: string) {
-    if (disabled) return;
-    if (value[id]) {
-      const next = { ...value };
-      delete next[id];
-      onChange(next);
-      return;
-    }
+    if (isBoardLocked || matchedPairs[id]) return;
     setActiveLeft(activeLeft === id ? null : id);
   }
 
   function handleSelectRight(rightId: string) {
-    if (disabled || !activeLeft) return;
-    const next = { ...value };
-    for (const [k, v] of Object.entries(next)) {
-      if (v === rightId) delete next[k];
+    if (isBoardLocked || !activeLeft || usedRightIds.has(rightId)) return;
+
+    if (activeLeft === rightId) {
+      const nextMatches = { ...matchedPairs, [activeLeft]: rightId };
+      setMatchedPairs(nextMatches);
+      setActiveLeft(null);
+      if (Object.keys(nextMatches).length === question.pairs.length) {
+        setLockedOut(true);
+        onComplete({ isCorrect: true, matches: nextMatches, wrongAttempts });
+      }
+      return;
     }
-    next[activeLeft] = rightId;
-    onChange(next);
-    setActiveLeft(null);
+
+    const nextWrong = wrongAttempts + 1;
+    setWrongAttempts(nextWrong);
+    setWrongFlash({ leftId: activeLeft, rightId });
+
+    if (flashTimerRef.current !== null) {
+      window.clearTimeout(flashTimerRef.current);
+    }
+
+    if (nextWrong >= MAX_MATCHING_ERRORS) {
+      setLockedOut(true);
+      flashTimerRef.current = window.setTimeout(() => {
+        setWrongFlash(null);
+        setActiveLeft(null);
+      }, 650);
+      onComplete({ isCorrect: false, matches: matchedPairs, wrongAttempts: nextWrong });
+      return;
+    }
+
+    flashTimerRef.current = window.setTimeout(() => {
+      setWrongFlash(null);
+      setActiveLeft(null);
+    }, 650);
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm font-medium text-muted">
-        Toca num termo à esquerda e depois na definição correspondente à direita.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-muted">
+          Toca num termo à esquerda e depois na definição correspondente à direita.
+        </p>
+        <span
+          className={`text-xs font-extrabold tabular-nums ${
+            wrongAttempts >= MAX_MATCHING_ERRORS
+              ? 'text-error'
+              : wrongAttempts > 0
+              ? 'text-warning'
+              : 'text-muted'
+          }`}
+        >
+          Erros: {wrongAttempts} / {MAX_MATCHING_ERRORS}
+        </span>
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-2.5">
           {question.pairs.map((pair) => {
-            const matchedRightId = value[pair.id];
-            const isSelected = activeLeft === pair.id;
+            const isMatched = Boolean(matchedPairs[pair.id]);
+            const isFlashingWrong = wrongFlash?.leftId === pair.id;
+            const isSelected = activeLeft === pair.id && !isFlashingWrong;
             return (
               <button
                 key={pair.id}
                 type="button"
-                disabled={disabled}
+                disabled={disabled || lockedOut || isMatched}
                 onClick={() => handleSelectLeft(pair.id)}
-                className={`card-interactive rounded-2xl px-4 py-4 text-left text-sm font-extrabold flex items-center justify-between gap-2 border-2 ${
-                  matchedRightId
+                className={`card-interactive rounded-2xl px-4 py-4 text-left text-sm font-extrabold flex items-center justify-between gap-2 border-2 transition-colors ${
+                  isFlashingWrong
+                    ? 'bg-error-soft border-error text-error animate-shake'
+                    : isMatched
                     ? 'bg-success-soft border-success text-success animate-chip-pop'
                     : isSelected
                     ? 'bg-primary-soft border-[#C2410C] text-[#C2410C]'
@@ -152,7 +212,8 @@ function MatchingPairsBoard({
                 }`}
               >
                 <span>{pair.left}</span>
-                {matchedRightId && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                {isMatched && <CheckCircle2 className="w-4 h-4 shrink-0" />}
+                {isFlashingWrong && <X className="w-4 h-4 shrink-0 stroke-[3]" />}
               </button>
             );
           })}
@@ -161,21 +222,26 @@ function MatchingPairsBoard({
         <div className="flex flex-col gap-2.5">
           {shuffledRight.map((pair) => {
             const isMatched = usedRightIds.has(pair.id);
+            const isFlashingWrong = wrongFlash?.rightId === pair.id;
             return (
               <button
                 key={pair.id}
                 type="button"
-                disabled={disabled || !activeLeft}
+                disabled={disabled || lockedOut || isMatched || !activeLeft}
                 onClick={() => handleSelectRight(pair.id)}
-                className={`card-interactive rounded-2xl px-4 py-4 text-left text-xs sm:text-sm font-semibold border-2 ${
-                  isMatched
+                className={`card-interactive rounded-2xl px-4 py-4 text-left text-xs sm:text-sm font-semibold border-2 flex items-center justify-between gap-2 transition-colors ${
+                  isFlashingWrong
+                    ? 'bg-error-soft border-error text-error animate-shake'
+                    : isMatched
                     ? 'bg-success-soft/70 border-success text-ink animate-chip-pop'
                     : activeLeft
                     ? 'bg-surface border-[#C2410C]/30 text-ink shadow-soft'
                     : 'bg-surface border-transparent text-ink shadow-soft opacity-85'
                 }`}
               >
-                {pair.right}
+                <span>{pair.right}</span>
+                {isMatched && <CheckCircle2 className="w-4 h-4 text-success shrink-0" />}
+                {isFlashingWrong && <X className="w-4 h-4 text-error shrink-0 stroke-[3]" />}
               </button>
             );
           })}
@@ -259,7 +325,6 @@ export function LessonPlayerPage() {
   const { lessonId } = useParams();
   const navigate = useNavigate();
   const { data: lesson, isLoading, isError, refetch } = useLesson(lessonId);
-  const { data: stats } = useUserStats();
   const submitMutation = useSubmitLessonMutation();
   const triggerConfetti = useUiStore((s) => s.triggerConfetti);
   const showToast = useUiStore((s) => s.showToast);
@@ -268,10 +333,10 @@ export function LessonPlayerPage() {
   const currentIndex = useLessonSessionStore((s) => s.currentIndex);
   const draftAnswer = useLessonSessionStore((s) => s.draftAnswer);
   const evaluation = useLessonSessionStore((s) => s.evaluation);
-  const records = useLessonSessionStore((s) => s.records);
   const reviewSnapshots = useLessonSessionStore((s) => s.reviewSnapshots);
   const startedAtMs = useLessonSessionStore((s) => s.startedAtMs);
   const startSession = useLessonSessionStore((s) => s.startSession);
+  const resetTimer = useLessonSessionStore((s) => s.resetTimer);
   const setDraftAnswer = useLessonSessionStore((s) => s.setDraftAnswer);
   const recordEvaluation = useLessonSessionStore((s) => s.recordEvaluation);
   const retryCurrent = useLessonSessionStore((s) => s.retryCurrent);
@@ -279,16 +344,21 @@ export function LessonPlayerPage() {
   const reset = useLessonSessionStore((s) => s.reset);
 
   const [completedResult, setCompletedResult] = useState<SubmitLessonResult | null>(null);
+  const [showIntro, setShowIntro] = useState(true);
   const [showReview, setShowReview] = useState(false);
   const [conceptStepIndex, setConceptStepIndex] = useState(0);
   const [showHint, setShowHint] = useState(false);
+  const [hintUsedQuestionId, setHintUsedQuestionId] = useState<string | null>(null);
   const [liveTests, setLiveTests] = useState<CodeTestResult[] | null>(null);
 
   useEffect(() => {
     if (lesson && sessionLessonId !== lesson.id) {
-      startSession(lesson.id, stats?.hearts ?? 5);
+      startSession(lesson.id);
+      setShowIntro(true);
+      setHintUsedQuestionId(null);
+      setShowHint(false);
     }
-  }, [lesson, sessionLessonId, stats?.hearts, startSession]);
+  }, [lesson, sessionLessonId, startSession]);
 
   useEffect(() => {
     return () => {
@@ -361,6 +431,92 @@ export function LessonPlayerPage() {
     );
   }
 
+  if (showIntro && lesson.kind !== 'special') {
+    const objectives =
+      lesson.learningObjectives && lesson.learningObjectives.length > 0
+        ? lesson.learningObjectives
+        : [lesson.description];
+    return (
+      <div className="min-h-screen bg-ground flex flex-col justify-between">
+        <header className="sticky top-0 z-20 bg-ground/90 backdrop-blur-md px-5 py-4">
+          <div className="max-w-2xl mx-auto flex items-center justify-between">
+            <button
+              type="button"
+              onClick={() => navigate(ROUTES.map)}
+              aria-label="Voltar ao mapa"
+              className="w-10 h-10 rounded-full bg-surface shadow-soft text-ink hover:bg-surface-subtle flex items-center justify-center transition-transform active:scale-95"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <span className="text-xs font-extrabold text-muted tabular-nums">
+              {lesson.questions.length} exercícios · ~{lesson.estimatedMinutes} min · +{lesson.xpReward} XP
+            </span>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-2xl mx-auto px-5 pt-4 pb-36 flex flex-col gap-6 animate-slide-in-right">
+          <div className="flex items-start gap-4">
+            <PrologOwl
+              state={getLessonIntroOwlState(lesson.status === 'completed')}
+              size={112}
+              message=""
+              className="shrink-0"
+            />
+            <div className="space-y-1.5 min-w-0">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#C2410C]">
+                {lesson.status === 'completed' ? 'Revisão da aula' : 'Antes de começar'}
+              </p>
+              <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink leading-tight text-balance">
+                {lesson.title}
+              </h1>
+              <p className="text-sm sm:text-base font-medium text-muted leading-relaxed">
+                {lesson.description}
+              </p>
+            </div>
+          </div>
+
+          <CodeCard
+            fileName="exemplo.pl"
+            badgeText="Prolog"
+            code={lesson.codePreview}
+          />
+
+          <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
+            <h2 className="font-display text-lg font-bold text-ink">
+              O que vais aprender nesta aula
+            </h2>
+            <ul className="flex flex-col gap-3">
+              {objectives.map((obj, idx) => (
+                <li key={idx} className="flex items-start gap-3 text-sm font-medium text-ink/90">
+                  <span className="w-6 h-6 rounded-full bg-success-soft text-success flex items-center justify-center shrink-0 mt-0.5">
+                    <Check className="w-3.5 h-3.5 stroke-[3]" />
+                  </span>
+                  <span className="leading-snug">{obj}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </main>
+
+        <footer className="fixed inset-x-0 bottom-0 z-30 bg-ground/90 backdrop-blur-md border-t border-border-hairline/70 px-5 py-4">
+          <div className="max-w-2xl mx-auto">
+            <button
+              type="button"
+              onClick={() => {
+                resetTimer();
+                setShowIntro(false);
+              }}
+              className="w-full h-14 rounded-full bg-[#C2410C] hover:bg-primary text-white font-display text-base font-bold shadow-soft transition-all active:scale-[0.98] flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-white" />
+              <span>{lesson.status === 'completed' ? 'Praticar aula' : 'Começar aula'}</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
   if (!currentQuestion) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -370,7 +526,12 @@ export function LessonPlayerPage() {
   }
 
   const isConcept = currentQuestion.type === 'concept_lesson';
-  const canCheck = isConcept ? true : isAnswerReadyToSubmit(currentQuestion, draftAnswer);
+  const isMatching = currentQuestion.type === 'matching_pairs';
+  const canCheck = isConcept
+    ? true
+    : isMatching
+    ? false
+    : isAnswerReadyToSubmit(currentQuestion, draftAnswer);
   const progressPercent = Math.round(
     ((currentIndex + (evaluation || isConcept ? 1 : 0)) / Math.max(1, totalQuestions)) * 100
   );
@@ -508,7 +669,7 @@ export function LessonPlayerPage() {
     currentQuestion.type === 'concept_lesson'
       ? 'Continuar'
       : currentQuestion.type === 'matching_pairs'
-      ? 'Verificar associações'
+      ? 'Seleciona os pares para avançar'
       : currentQuestion.type === 'ordering'
       ? 'Verificar ordem'
       : currentQuestion.type === 'predict_output'
@@ -627,7 +788,17 @@ export function LessonPlayerPage() {
             </div>
             <div className="bg-surface rounded-3xl shadow-soft p-5 flex flex-col gap-4 animate-pop-in">
               <div className="flex items-start gap-3">
-                <OwlMascot size="sm" className="shrink-0" />
+                <PrologOwl
+                  state={
+                    conceptStepIndex === currentQuestion.steps.length - 1
+                      ? 'happy'
+                      : 'investigate'
+                  }
+                  size={62}
+                  message=""
+                  showShadow={false}
+                  className="shrink-0"
+                />
                 <p className="text-sm text-ink leading-relaxed">
                   <strong>{currentQuestion.steps[conceptStepIndex].title}:</strong>{' '}
                   {currentQuestion.steps[conceptStepIndex].body}
@@ -774,7 +945,7 @@ export function LessonPlayerPage() {
             <p className="text-sm font-medium text-muted -mt-2">
               {currentQuestion.chips
                 ? 'Toca numa ficha abaixo para preencher o espaço destacado.'
-                : `Dica: ${currentQuestion.hint}`}
+                : 'Escreve o símbolo ou termo em falta no espaço destacado.'}
             </p>
             <div className="bg-surface rounded-3xl shadow-soft px-6 py-7 font-code text-base sm:text-lg text-ink flex flex-wrap items-center gap-2">
               {currentQuestion.codeTemplate.split('___').map((part, idx, arr) => (
@@ -840,13 +1011,29 @@ export function LessonPlayerPage() {
           </div>
         )}
 
-        {/* SCREEN 5: Matching Pairs */}
+        {/* SCREEN 5: Matching Pairs (immediate evaluation, max 3 mistakes) */}
         {currentQuestion.type === 'matching_pairs' && (
           <MatchingPairsBoard
             question={currentQuestion}
-            value={draftAnswer?.type === 'matching_pairs' ? draftAnswer.matches : {}}
             disabled={Boolean(evaluation)}
-            onChange={(matches) => updateAnswer({ type: 'matching_pairs', matches })}
+            onComplete={({ isCorrect, matches, wrongAttempts }) => {
+              const matchedCount = Object.keys(matches).length;
+              recordEvaluation(
+                currentQuestion.id,
+                {
+                  isCorrect,
+                  explanation: isCorrect
+                    ? currentQuestion.explanation
+                    : `Atingiste o limite de ${MAX_MATCHING_ERRORS} tentativas erradas. ${currentQuestion.explanation}`,
+                  correctSummary: isCorrect
+                    ? `${matchedCount}/${currentQuestion.pairs.length} pares corretos`
+                    : currentQuestion.pairs.map((p) => `${p.left} → ${p.right}`).join(' · '),
+                },
+                isCorrect
+                  ? `${matchedCount} pares associados${wrongAttempts > 0 ? ` (${wrongAttempts} ${wrongAttempts === 1 ? 'erro' : 'erros'})` : ''}`
+                  : `${wrongAttempts}/${MAX_MATCHING_ERRORS} erros`
+              );
+            }}
           />
         )}
 
@@ -979,7 +1166,7 @@ export function LessonPlayerPage() {
               <div className="space-y-0.5">
                 <p className="text-sm font-extrabold">Erro na linha {currentQuestion.errorLine}</p>
                 <p className="text-xs sm:text-sm font-medium leading-relaxed">
-                  {currentQuestion.bugHint}
+                  Corrige o problema diretamente no editor de código acima.
                 </p>
               </div>
             </div>
@@ -1051,20 +1238,58 @@ export function LessonPlayerPage() {
         <footer className="fixed inset-x-0 bottom-0 z-30 bg-ground/90 backdrop-blur-md border-t border-border-hairline/70 px-5 py-4">
           <div className="max-w-2xl mx-auto flex items-center gap-3">
             {activeHint &&
-              !(currentQuestion.type === 'write_code' && currentQuestion.isFinalChallenge) && (
-                <button
-                  type="button"
-                  aria-label="Mostrar pista"
-                  onClick={() => setShowHint((h) => !h)}
-                  className={`w-14 h-14 rounded-full shadow-soft flex items-center justify-center shrink-0 transition-all active:scale-95 ${
-                    showHint
-                      ? 'bg-surface-butter text-butter-ink ring-2 ring-amber-400'
-                      : 'bg-surface text-ink hover:bg-surface-subtle'
-                  }`}
-                >
-                  <Lightbulb className="w-5 h-5" />
-                </button>
-              )}
+              !(currentQuestion.type === 'write_code' && currentQuestion.isFinalChallenge) && (() => {
+                const hintSpentElsewhere =
+                  hintUsedQuestionId !== null && hintUsedQuestionId !== currentQuestion.id;
+                const remaining = hintUsedQuestionId === null ? 1 : 0;
+                return (
+                  <button
+                    type="button"
+                    disabled={hintSpentElsewhere}
+                    aria-label={
+                      hintSpentElsewhere
+                        ? 'Já usaste a única dica desta lição'
+                        : showHint
+                        ? 'Esconder dica'
+                        : 'Mostrar dica (1 por lição)'
+                    }
+                    title={
+                      hintSpentElsewhere
+                        ? 'Já usaste a única dica desta lição (0/1)'
+                        : hintUsedQuestionId === currentQuestion.id
+                        ? 'Dica desta lição já utilizada'
+                        : 'Usar a única dica desta lição (1/1)'
+                    }
+                    onClick={() => {
+                      if (hintSpentElsewhere) return;
+                      if (hintUsedQuestionId === null) {
+                        setHintUsedQuestionId(currentQuestion.id);
+                        setShowHint(true);
+                        return;
+                      }
+                      setShowHint((h) => !h);
+                    }}
+                    className={`relative w-14 h-14 rounded-full shadow-soft flex items-center justify-center shrink-0 transition-all ${
+                      hintSpentElsewhere
+                        ? 'bg-surface text-muted opacity-45 cursor-not-allowed'
+                        : showHint
+                        ? 'bg-surface-butter text-butter-ink ring-2 ring-amber-400 active:scale-95 cursor-pointer'
+                        : 'bg-surface text-ink hover:bg-surface-subtle active:scale-95 cursor-pointer'
+                    }`}
+                  >
+                    <Lightbulb className="w-5 h-5" />
+                    <span
+                      className={`absolute -top-1 -right-1 w-5 h-5 rounded-full text-[10px] font-extrabold tabular-nums flex items-center justify-center shadow-sm ${
+                        remaining > 0
+                          ? 'bg-amber-400 text-butter-ink'
+                          : 'bg-surface-subtle text-muted'
+                      }`}
+                    >
+                      {remaining}
+                    </span>
+                  </button>
+                );
+              })()}
 
             <button
               type="button"

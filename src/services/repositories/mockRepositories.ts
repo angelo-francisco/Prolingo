@@ -10,6 +10,10 @@ import { getStorageAdapter } from '@/src/services/storage';
 import { calculateLessonXp } from '@/src/engine/questionEngine';
 import { calculateLevelFromXp } from '@/src/engine/levelEngine';
 import {
+  computeStreakOnLessonComplete,
+  computeStreakSnapshot,
+} from '@/src/engine/streakEngine';
+import {
   getLeagueById,
   rankParticipants,
   resolveWeeklyCompetition,
@@ -25,8 +29,14 @@ import type {
 
 const STORAGE_KEY = 'prolingo_state_v1';
 
-function delay(ms = 140): Promise<void> {
+function delay(ms = 30): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getLessonTimestamps(state: MockDatabaseState): string[] {
+  return state.activities
+    .filter((a) => a.kind === 'lesson' && typeof a.createdAt === 'string')
+    .map((a) => a.createdAt);
 }
 
 function loadState(): MockDatabaseState {
@@ -67,7 +77,15 @@ function computeCourseWithProgress(state: MockDatabaseState): Course {
         lessons: unit.lessons.map((lesson) => {
           let status: LessonStatus;
           if (lesson.kind === 'special') {
-            status = state.claimedBonusIds.includes(lesson.id) ? 'completed' : 'current';
+            if (state.claimedBonusIds.includes(lesson.id)) {
+              status = 'completed';
+            } else if (lesson.id === 'l-estrela-2') {
+              status = state.completedLessonIds.includes('l-chefe-backtracking')
+                ? 'current'
+                : 'locked';
+            } else {
+              status = state.completedLessonIds.includes('l-consultas') ? 'current' : 'locked';
+            }
           } else if (state.completedLessonIds.includes(lesson.id)) {
             status = 'completed';
           } else if (lesson.id === firstUncompletedId) {
@@ -238,8 +256,19 @@ export function createMockRepositories(): AppRepositories {
       },
 
       async getStats() {
-        await delay(90);
-        return loadState().stats;
+        await delay(20);
+        const state = loadState();
+        const streak = computeStreakSnapshot({
+          lessonTimestamps: getLessonTimestamps(state),
+          storedStreakDays: state.stats.streakDays,
+          storedLongestStreakDays: state.stats.longestStreakDays,
+        });
+        return {
+          ...state.stats,
+          streakDays: streak.effectiveStreakDays,
+          longestStreakDays: streak.longestStreakDays,
+          weekDaysCompleted: streak.weekDaysCompleted,
+        };
       },
 
       async getRecentActivity() {
@@ -291,7 +320,7 @@ export function createMockRepositories(): AppRepositories {
       },
 
       async submitLessonAttempt({ lessonId, answers, durationSeconds }) {
-        await delay(220);
+        await delay(20);
         const state = loadState();
         const course = computeCourseWithProgress(state);
         const lesson = findLesson(course, lessonId);
@@ -310,6 +339,12 @@ export function createMockRepositories(): AppRepositories {
           state.stats.completedLessonsCount += 1;
         }
 
+        const streakUpdate = computeStreakOnLessonComplete({
+          lessonTimestamps: getLessonTimestamps(state),
+          storedStreakDays: state.stats.streakDays,
+          storedLongestStreakDays: state.stats.longestStreakDays,
+        });
+
         state.stats.totalXp += xpEarned;
         state.stats.weeklyXp += xpEarned;
         state.stats.todayXp += xpEarned;
@@ -317,7 +352,9 @@ export function createMockRepositories(): AppRepositories {
         state.stats.questionsCorrectTotal += correctCount;
         state.stats.learningMinutes += Math.max(1, Math.round(durationSeconds / 60));
         state.stats.level = calculateLevelFromXp(state.stats.totalXp);
-        state.stats.weekDaysCompleted[5] = true;
+        state.stats.streakDays = streakUpdate.streakDays;
+        state.stats.longestStreakDays = streakUpdate.longestStreakDays;
+        state.stats.weekDaysCompleted = streakUpdate.weekDaysCompleted;
 
         // Update Prolog mastery bar slightly for realism
         const skillIdx =
@@ -388,17 +425,18 @@ export function createMockRepositories(): AppRepositories {
           stats: state.stats,
           xpEarned,
           leveledUp,
+          streakIncreased: streakUpdate.streakIncreased,
           unlockedAchievements,
         };
       },
 
       async claimBonusNode(lessonId) {
-        await delay(140);
+        await delay(30);
         const state = loadState();
         if (state.claimedBonusIds.includes(lessonId)) {
           return { xpEarned: 0, stats: state.stats };
         }
-        const xpEarned = 40;
+        const xpEarned = lessonId === 'l-estrela-2' ? 50 : 40;
         state.claimedBonusIds.push(lessonId);
         state.stats.totalXp += xpEarned;
         state.stats.weeklyXp += xpEarned;

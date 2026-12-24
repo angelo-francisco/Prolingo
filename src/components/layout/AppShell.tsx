@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Map, Trophy, Flag, User, Flame, Zap, Heart } from 'lucide-react';
+import { Map, Trophy, Flag, User, Flame, Zap } from 'lucide-react';
 import { PRIMARY_NAV_ITEMS, ROUTES, type PrimaryNavItem } from '@/src/types/navigation';
 import { OwlMascot } from '@/src/components/ui/OwlMascot';
 import { useMissions, useUserStats } from '@/src/hooks/queries';
@@ -90,10 +90,6 @@ export function AppShell() {
               <span className="inline-flex items-center gap-1 text-warning tabular-nums">
                 <Zap className="w-4 h-4 fill-amber-500 text-amber-500" />
                 {stats.todayXp} hoje
-              </span>
-              <span className="inline-flex items-center gap-1 text-error tabular-nums">
-                <Heart className="w-4 h-4 fill-error" />
-                {stats.hearts}
               </span>
             </div>
           </div>

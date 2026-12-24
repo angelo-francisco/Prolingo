@@ -253,9 +253,6 @@ export function MissionsPage() {
           <OwlMascot size="sm" />
           <div className="min-w-0">
             <h1 className="font-display text-2xl font-bold text-ink">Missões</h1>
-            <p className="text-xs sm:text-sm text-muted">
-              Pequenos desafios. Recompensas reais em XP.
-            </p>
           </div>
         </div>
 

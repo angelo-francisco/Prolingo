@@ -2,9 +2,10 @@ import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
   MISSION_DEFINITIONS,
+  PLAYABLE_LESSON_ORDER,
 } from '../src/services/repositories/courseCatalog.ts';
 import { getLeagueById, rankParticipants } from '../src/engine/competitionEngine.ts';
-import { fsCommit, fsGetDoc, fsListCollection, fsRunQuery, type CommitWrite } from './firestoreRest.ts';
+import { fsCommit, fsGetDoc, fsListCollection, type CommitWrite } from './firestoreRest.ts';
 import type { AuthenticatedUser } from './auth.ts';
 import type {
   ActivityItem,
@@ -24,19 +25,15 @@ import type {
   UserStats,
 } from '../src/types/domain.ts';
 
-export const PLAYABLE_LESSON_ORDER = [
-  'l-fatos',
-  'l-consultas',
-  'l-unificacao',
-  'l-regras',
-  'l-listas',
-  'l-recursao',
-  'l-aritmetica',
-  'l-chefe-backtracking',
-  'l-corte',
-  'l-negacao',
-  'l-chefe-final',
-] as const;
+export { PLAYABLE_LESSON_ORDER };
+
+export function extractLessonTimestamps(
+  activities: Array<{ kind?: string; createdAt?: string }>
+): string[] {
+  return activities
+    .filter((a) => a.kind === 'lesson' && typeof a.createdAt === 'string' && a.createdAt.length > 0)
+    .map((a) => a.createdAt as string);
+}
 
 export const SEASON_LABEL = 'Temporada 12 · Inverno';
 export const COMPETITION_ID = 'comp-s12-w4';
@@ -242,17 +239,21 @@ export function computeMasterySkills(completedIds: string[]): MasterySkill[] {
   return [
     { id: 'sk-fatos', label: 'Fatos & Consultas', percent: pct(['l-fatos', 'l-consultas']) },
     { id: 'sk-unificacao', label: 'Unificação', percent: pct(['l-unificacao']) },
-    { id: 'sk-regras', label: 'Regras Compostas', percent: pct(['l-regras']) },
+    {
+      id: 'sk-regras',
+      label: 'Regras & Comparações',
+      percent: pct(['l-regras', 'l-operadores-relacionais']),
+    },
     {
       id: 'sk-listas',
       label: 'Listas & Recursão',
-      percent: pct(['l-listas', 'l-recursao', 'l-chefe-backtracking']),
+      percent: pct(['l-listas', 'l-append-member', 'l-recursao', 'l-chefe-backtracking']),
     },
     { id: 'sk-aritmetica', label: 'Aritmética (is/2)', percent: pct(['l-aritmetica']) },
     {
       id: 'sk-corte',
-      label: 'Corte (!) & Negação',
-      percent: pct(['l-corte', 'l-negacao', 'l-chefe-final']),
+      label: 'Corte, Coleções & DCG',
+      percent: pct(['l-corte', 'l-negacao', 'l-findall-agregacao', 'l-gramaticas-dcg', 'l-chefe-final']),
     },
   ];
 }
@@ -263,15 +264,23 @@ export function getMissionProgressSnapshot(
   previousProgress = 0
 ): number {
   const completed = new Set(progress.completedLessonIds);
-  const recursionCount = ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].filter(
-    (id) => completed.has(id)
-  ).length;
+  const recursionCount = [
+    'l-listas',
+    'l-append-member',
+    'l-recursao',
+    'l-aritmetica',
+    'l-chefe-backtracking',
+  ].filter((id) => completed.has(id)).length;
   const chaptersCompleted = [
-    ['l-fatos', 'l-consultas', 'l-unificacao', 'l-regras'].every((id) => completed.has(id)),
-    ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].every((id) =>
+    ['l-fatos', 'l-consultas', 'l-unificacao', 'l-regras', 'l-operadores-relacionais'].every((id) =>
       completed.has(id)
     ),
-    ['l-corte', 'l-negacao', 'l-chefe-final'].every((id) => completed.has(id)),
+    ['l-listas', 'l-append-member', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].every(
+      (id) => completed.has(id)
+    ),
+    ['l-corte', 'l-negacao', 'l-findall-agregacao', 'l-gramaticas-dcg', 'l-chefe-final'].every(
+      (id) => completed.has(id)
+    ),
   ].filter(Boolean).length;
 
   switch (missionId) {
@@ -472,6 +481,8 @@ export function buildCourseWithStatus(completedIds: string[], claimedBonusIds: s
           if (lesson.kind === 'special') {
             if (claimedSet.has(lesson.id)) {
               status = 'completed';
+            } else if (lesson.id === 'l-estrela-2') {
+              status = completedSet.has('l-chefe-backtracking') ? 'current' : 'locked';
             } else if (completedSet.has('l-consultas')) {
               status = 'current';
             } else {

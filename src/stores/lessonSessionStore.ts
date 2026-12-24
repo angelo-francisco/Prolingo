@@ -16,8 +16,8 @@ interface LessonSessionState {
   records: LessonAnswerRecord[];
   reviewSnapshots: ReviewSnapshot[];
   startedAtMs: number;
-  heartsRemaining: number;
-  startSession: (lessonId: string, initialHearts: number) => void;
+  startSession: (lessonId: string) => void;
+  resetTimer: () => void;
   setDraftAnswer: (answer: QuestionAnswerInput | null) => void;
   recordEvaluation: (
     questionId: string,
@@ -37,9 +37,8 @@ export const useLessonSessionStore = create<LessonSessionState>((set) => ({
   records: [],
   reviewSnapshots: [],
   startedAtMs: 0,
-  heartsRemaining: 5,
 
-  startSession: (lessonId, initialHearts) =>
+  startSession: (lessonId) =>
     set({
       lessonId,
       currentIndex: 0,
@@ -48,8 +47,9 @@ export const useLessonSessionStore = create<LessonSessionState>((set) => ({
       records: [],
       reviewSnapshots: [],
       startedAtMs: Date.now(),
-      heartsRemaining: Math.max(1, initialHearts),
     }),
+
+  resetTimer: () => set({ startedAtMs: Date.now() }),
 
   setDraftAnswer: (draftAnswer) => set({ draftAnswer }),
 
@@ -77,9 +77,6 @@ export const useLessonSessionStore = create<LessonSessionState>((set) => ({
         evaluation,
         records: nextRecords,
         reviewSnapshots: nextSnapshots,
-        heartsRemaining: evaluation.isCorrect
-          ? state.heartsRemaining
-          : Math.max(0, state.heartsRemaining - 1),
       };
     }),
 

@@ -360,6 +360,230 @@
   animation: confettiDrop 1.65s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 }
 
+/* ── PrologOwl (Inspector Coruja) Library Styles ─────────────────────── */
+.prolog-owl-wrapper {
+  --owl-dur: 1s;
+}
+
+.prolog-owl-wrapper svg {
+  overflow: visible;
+  transform-origin: bottom center;
+}
+
+.prolog-owl-wrapper .owl-body,
+.prolog-owl-wrapper .owl-head,
+.prolog-owl-wrapper .owl-wing-l,
+.prolog-owl-wrapper .owl-wing-r,
+.prolog-owl-wrapper .owl-hat,
+.prolog-owl-wrapper .owl-tie {
+  transform-box: view-box;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.prolog-owl-wrapper .owl-body {
+  transform-origin: 100px 150px;
+}
+.prolog-owl-wrapper .owl-head {
+  transform-origin: 100px 95px;
+}
+.prolog-owl-wrapper .owl-wing-l {
+  transform-origin: 48px 132px;
+}
+.prolog-owl-wrapper .owl-wing-r {
+  transform-origin: 152px 132px;
+}
+.prolog-owl-wrapper .owl-hat {
+  transform-origin: 100px 58px;
+}
+.prolog-owl-wrapper .owl-tie {
+  transform-origin: 100px 134px;
+}
+.prolog-owl-wrapper .owl-pupil {
+  transition: transform 0.2s ease;
+}
+
+/* Estados */
+.prolog-owl-wrapper.state-idle .owl-body {
+  animation: owl-breathe calc(var(--owl-dur) * 3) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-happy .owl-body {
+  animation: owl-bounce calc(var(--owl-dur) * 0.9) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-happy .owl-wing-l {
+  transform: rotate(22deg);
+}
+.prolog-owl-wrapper.state-happy .owl-wing-r {
+  transform: rotate(-22deg);
+}
+
+.prolog-owl-wrapper.state-surprised .owl-body {
+  animation: owl-jump calc(var(--owl-dur) * 0.7) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-surprised .owl-hat {
+  transform: translateY(-8px) rotate(-4deg);
+}
+.prolog-owl-wrapper.state-surprised .owl-wing-l {
+  transform: rotate(35deg);
+}
+.prolog-owl-wrapper.state-surprised .owl-wing-r {
+  transform: rotate(-35deg);
+}
+
+.prolog-owl-wrapper.state-sad .owl-head {
+  transform: translateY(6px) rotate(-5deg);
+}
+.prolog-owl-wrapper.state-sad .owl-wing-l {
+  transform: rotate(-6deg);
+}
+.prolog-owl-wrapper.state-sad .owl-wing-r {
+  transform: rotate(6deg);
+}
+
+.prolog-owl-wrapper.state-comfort .owl-head {
+  animation: owl-sway calc(var(--owl-dur) * 2.2) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-comfort .owl-wing-r {
+  animation: owl-pat calc(var(--owl-dur) * 1.4) ease-in-out infinite;
+}
+
+.prolog-owl-wrapper.state-investigate .owl-head {
+  animation: owl-tilt calc(var(--owl-dur) * 2.5) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-investigate .owl-pupil {
+  transform: translateX(4px);
+}
+
+.prolog-owl-wrapper.state-celebrate .owl-body {
+  animation: owl-jump calc(var(--owl-dur) * 0.55) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-celebrate .owl-wing-l {
+  animation: owl-flap-l calc(var(--owl-dur) * 0.35) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-celebrate .owl-wing-r {
+  animation: owl-flap-r calc(var(--owl-dur) * 0.35) ease-in-out infinite;
+}
+
+.prolog-owl-wrapper.state-wave .owl-wing-r {
+  animation: owl-wave calc(var(--owl-dur) * 0.6) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-sleep .owl-body {
+  animation: owl-breathe calc(var(--owl-dur) * 4.5) ease-in-out infinite;
+}
+.prolog-owl-wrapper.state-sleep .owl-head {
+  transform: translateY(7px) rotate(6deg);
+}
+
+.prolog-owl-wrapper .owl-bubble {
+  background: #fff;
+  color: #1f2937;
+  border: 2px solid #2b3a4a;
+  border-radius: 14px;
+  padding: 8px 14px;
+  font-family: system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
+  position: relative;
+  box-shadow: 0 3px 0 #2b3a4a;
+  text-align: center;
+  max-width: 240px;
+}
+
+.prolog-owl-wrapper .owl-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-right: 2px solid #2b3a4a;
+  border-bottom: 2px solid #2b3a4a;
+}
+
+@keyframes owl-breathe {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.03);
+  }
+}
+@keyframes owl-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-10px);
+  }
+}
+@keyframes owl-jump {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-16px) scale(1.03, 0.97);
+  }
+}
+@keyframes owl-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes owl-tilt {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes owl-flap-l {
+  0%,
+  100% {
+    transform: rotate(15deg);
+  }
+  50% {
+    transform: rotate(65deg);
+  }
+}
+@keyframes owl-flap-r {
+  0%,
+  100% {
+    transform: rotate(-15deg);
+  }
+  50% {
+    transform: rotate(-65deg);
+  }
+}
+@keyframes owl-wave {
+  0%,
+  100% {
+    transform: rotate(-110deg);
+  }
+  50% {
+    transform: rotate(-145deg);
+  }
+}
+@keyframes owl-pat {
+  0%,
+  100% {
+    transform: rotate(-20deg);
+  }
+  50% {
+    transform: rotate(-45deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
   .animate-pulse-ring,
@@ -371,7 +595,13 @@
   .animate-xp-pulse,
   .animate-chip-pop,
   .progress-bar-gloss,
-  .confetti-piece {
+  .confetti-piece,
+  .prolog-owl-wrapper .owl-body,
+  .prolog-owl-wrapper .owl-head,
+  .prolog-owl-wrapper .owl-wing-l,
+  .prolog-owl-wrapper .owl-wing-r,
+  .prolog-owl-wrapper .owl-hat,
+  .prolog-owl-wrapper .owl-tie {
     animation: none !important;
   }
 }

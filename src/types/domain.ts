@@ -225,6 +225,7 @@ export interface Lesson {
   kind: LessonNodeKind;
   estimatedMinutes: number;
   offset: 'center' | 'left' | 'right';
+  learningObjectives?: string[];
   questions: Question[];
   status: LessonStatus;
 }
@@ -450,6 +451,7 @@ export interface SubmitLessonResult {
   stats: UserStats;
   xpEarned: number;
   leveledUp: boolean;
+  streakIncreased?: boolean;
   unlockedAchievements: string[];
   newlyClaimableMissions?: { id: string; title: string; xpReward: number }[];
 }

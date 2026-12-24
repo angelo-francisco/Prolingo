@@ -33,6 +33,7 @@ import { Modal } from '@/src/components/ui/Modal';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
 import { useUiStore } from '@/src/stores/uiStore';
 import { formatLearningTime, formatNumberPt } from '@/src/engine/levelEngine';
+import { getWeekdayIndexMondayFirst } from '@/src/engine/streakEngine';
 import { updateProfileSchema } from '@/src/validation/schemas';
 import { ROUTES } from '@/src/types/navigation';
 import type { AvatarKey } from '@/src/types/domain';
@@ -57,7 +58,6 @@ export function ProfilePage() {
   const challengeMutation = useSendChallengeMutation();
   const showToast = useUiStore((s) => s.showToast);
 
-  const [tab, setTab] = useState<'overview' | 'streak'>('overview');
   const [editOpen, setEditOpen] = useState(false);
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [displayName, setDisplayName] = useState('');
@@ -75,6 +75,8 @@ export function ProfilePage() {
     achievementsData?.userAchievements.filter((ua) => ua.unlocked).map((ua) => ua.achievementId)
   );
   const previewAchievements = achievementsData?.definitions.slice(0, 6) ?? [];
+  const daysCompletedThisWeek = stats.weekDaysCompleted.filter(Boolean).length;
+  const todayIdx = getWeekdayIndexMondayFirst(new Date());
 
   function openEditModal() {
     if (!user) return;
@@ -163,68 +165,97 @@ export function ProfilePage() {
         <Button variant="primary" size="md" onClick={openEditModal}>
           Editar perfil
         </Button>
+      </section>
 
-        {/* Segmented Switch uniting both Stitch Profile views */}
-        <div className="mt-2 inline-flex items-center gap-1 p-1 rounded-full bg-surface-subtle">
-          <button
-            type="button"
-            onClick={() => setTab('overview')}
-            className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap ${
-              tab === 'overview' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Visão geral
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('streak')}
-            className={`px-4 py-1.5 rounded-full text-xs font-extrabold transition-colors whitespace-nowrap ${
-              tab === 'streak' ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Ofensiva e maestria
-          </button>
+      {/* 4-column Stats Strip */}
+      <section
+        aria-label="Estatísticas de aprendizagem"
+        className="bg-surface rounded-3xl shadow-soft grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border-hairline py-4"
+      >
+        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+          <Zap className="w-5 h-5 text-primary fill-primary" />
+          <span className="font-display text-xl font-bold text-ink tabular-nums">
+            {formatNumberPt(stats.totalXp)}
+          </span>
+          <span className="text-xs font-bold text-muted">XP Total</span>
+        </div>
+        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+          <Flame className="w-5 h-5 text-amber-600 fill-amber-500" />
+          <span className="font-display text-xl font-bold text-ink tabular-nums">
+            {stats.streakDays} {stats.streakDays === 1 ? 'dia' : 'dias'}
+          </span>
+          <span className="text-xs font-bold text-muted">Ofensiva</span>
+        </div>
+        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+          <CheckCircle2 className="w-5 h-5 text-success" />
+          <span className="font-display text-xl font-bold text-ink tabular-nums">
+            {stats.completedLessonsCount}
+          </span>
+          <span className="text-xs font-bold text-muted">Lições</span>
+        </div>
+        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+          <Clock className="w-5 h-5 text-muted" />
+          <span className="font-display text-xl font-bold text-ink tabular-nums">
+            {formatLearningTime(stats.learningMinutes)}
+          </span>
+          <span className="text-xs font-bold text-muted">Tempo</span>
         </div>
       </section>
 
-      {tab === 'overview' ? (
-        <>
-          {/* 4-column Stats Strip */}
-          <section
-            aria-label="Estatísticas de aprendizagem"
-            className="bg-surface rounded-3xl shadow-soft grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border-hairline py-4"
-          >
-            <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
-              <Zap className="w-5 h-5 text-primary fill-primary" />
-              <span className="font-display text-xl font-bold text-ink tabular-nums">
-                {formatNumberPt(stats.totalXp)}
-              </span>
-              <span className="text-xs font-bold text-muted">XP Total</span>
-            </div>
-            <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
-              <Flame className="w-5 h-5 text-amber-600 fill-amber-500" />
-              <span className="font-display text-xl font-bold text-ink tabular-nums">
-                {stats.streakDays} dias
-              </span>
-              <span className="text-xs font-bold text-muted">Ofensiva</span>
-            </div>
-            <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
-              <CheckCircle2 className="w-5 h-5 text-success" />
-              <span className="font-display text-xl font-bold text-ink tabular-nums">
-                {stats.completedLessonsCount}
-              </span>
-              <span className="text-xs font-bold text-muted">Lições</span>
-            </div>
-            <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
-              <Clock className="w-5 h-5 text-muted" />
-              <span className="font-display text-xl font-bold text-ink tabular-nums">
-                {formatLearningTime(stats.learningMinutes)}
-              </span>
-              <span className="text-xs font-bold text-muted">Tempo</span>
-            </div>
-          </section>
+      {/* Weekly Streak Strip (live Monday-Sunday calendar state) */}
+      <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-xl font-bold text-ink">Ofensiva Semanal</h2>
+            <p className="text-xs sm:text-sm text-muted">
+              {daysCompletedThisWeek} de 7 dias · Meta diária de {user.dailyXpGoal} XP · {stats.todayXp} XP hoje
+            </p>
+          </div>
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-butter text-butter-ink text-xs font-extrabold tabular-nums">
+            <Flame className="w-4 h-4 text-primary fill-primary" />
+            {stats.streakDays} {stats.streakDays === 1 ? 'dia' : 'dias'}
+          </span>
+        </div>
 
-          {/* Learning Progress */}
+        <div className="grid grid-cols-7 gap-2">
+          {WEEK_DAYS.map((day, idx) => {
+            const done = Boolean(stats.weekDaysCompleted[idx]);
+            const isToday = idx === todayIdx;
+            return (
+              <div
+                key={day}
+                aria-label={`${day}: ${done ? 'concluído' : 'pendente'}${isToday ? ' (hoje)' : ''}`}
+                className={`rounded-2xl py-3 flex flex-col items-center gap-1.5 ${
+                  isToday && done
+                    ? 'bg-primary text-white'
+                    : isToday
+                    ? 'bg-primary-soft text-[#C2410C] ring-2 ring-primary/40'
+                    : done
+                    ? 'bg-surface-butter text-butter-ink'
+                    : 'bg-surface-subtle text-muted'
+                }`}
+              >
+                <span className="text-[11px] font-extrabold uppercase">{day}</span>
+                {done ? (
+                  isToday ? (
+                    <Flame className="w-5 h-5 fill-white" />
+                  ) : (
+                    <CheckCircle2 className="w-5 h-5 text-success" />
+                  )
+                ) : (
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 ${
+                      isToday ? 'border-primary/50' : 'border-muted/30'
+                    }`}
+                  />
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Learning Progress */}
           <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
             <div className="flex items-start justify-between gap-4">
               <div className="space-y-0.5">
@@ -316,113 +347,6 @@ export function ProfilePage() {
             </div>
           </section>
 
-          {/* Global Ranking Strip (real users, no divisions, no geography) */}
-          <section className="bg-surface rounded-3xl shadow-soft px-6 py-5 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-11 h-11 rounded-full bg-surface-butter text-amber-600 flex items-center justify-center shrink-0">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-display text-lg font-bold text-ink truncate">
-                    Ranking Global
-                  </h3>
-                  <span className="text-xs font-extrabold text-primary tabular-nums">
-                    #{meInRanking?.position ?? '-'}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-muted tabular-nums">
-                  {formatNumberPt(stats.totalXp)} XP total · {stats.streakDays}{' '}
-                  {stats.streakDays === 1 ? 'dia' : 'dias'} de ofensiva
-                </p>
-              </div>
-            </div>
-            <Link
-              to={ROUTES.leagues}
-              className="text-xs sm:text-sm font-extrabold text-primary hover:opacity-80 whitespace-nowrap shrink-0"
-            >
-              Ver ranking
-            </Link>
-          </section>
-
-          {/* Recent Activity */}
-          <section className="flex flex-col gap-3">
-            <h2 className="font-display text-xl font-semibold text-ink px-1">Atividade recente</h2>
-            <div className="bg-surface rounded-3xl shadow-soft divide-y divide-border-hairline px-5">
-              {(activities ?? []).length === 0 ? (
-                <p className="py-5 text-sm font-medium text-muted text-center">
-                  Completa a tua primeira lição para veres a tua atividade aqui.
-                </p>
-              ) : (
-                (activities ?? []).slice(0, 4).map((item) => (
-                  <div key={item.id} className="py-4 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
-                      {item.kind === 'lesson' ? (
-                        <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
-                      ) : item.kind === 'xp' || item.kind === 'mission' ? (
-                        <Zap className="w-5 h-5 text-primary shrink-0" />
-                      ) : (
-                        <Award className="w-5 h-5 text-amber-600 shrink-0" />
-                      )}
-                      <p className="text-sm font-semibold text-ink truncate">{item.message}</p>
-                    </div>
-                    <span className="text-xs font-bold text-muted shrink-0">
-                      {item.timestampLabel}
-                    </span>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-        </>
-      ) : (
-        <>
-          {/* 7-Day Streak Strip */}
-          <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="font-display text-xl font-bold text-ink">Ofensiva Semanal</h2>
-                <p className="text-xs sm:text-sm text-muted">
-                  Meta diária de {user.dailyXpGoal} XP · {stats.todayXp} XP hoje
-                </p>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-butter text-butter-ink text-xs font-extrabold tabular-nums">
-                <Flame className="w-4 h-4 text-primary fill-primary" />
-                {stats.streakDays} dias
-              </span>
-            </div>
-
-            <div className="grid grid-cols-7 gap-2">
-              {WEEK_DAYS.map((day, idx) => {
-                const done = stats.weekDaysCompleted[idx];
-                const jsDay = new Date().getDay();
-                const todayIdx = jsDay === 0 ? 6 : jsDay - 1;
-                const isToday = idx === todayIdx;
-                return (
-                  <div
-                    key={day}
-                    className={`rounded-2xl py-3 flex flex-col items-center gap-1.5 ${
-                      isToday
-                        ? 'bg-primary text-white'
-                        : done
-                        ? 'bg-surface-butter text-butter-ink'
-                        : 'bg-surface-subtle text-muted'
-                    }`}
-                  >
-                    <span className="text-[11px] font-extrabold uppercase">{day}</span>
-                    {isToday ? (
-                      <Flame className="w-5 h-5 fill-white" />
-                    ) : done ? (
-                      <CheckCircle2 className="w-5 h-5 text-success" />
-                    ) : (
-                      <span className="w-5 h-5 rounded-full border-2 border-muted/30" />
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
           {/* Prolog Mastery Bars */}
           <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
             <div className="flex items-center justify-between">
@@ -458,64 +382,116 @@ export function ProfilePage() {
             </div>
           </section>
 
-          {/* Global Ranking Top 4 */}
-          <section className="bg-surface rounded-3xl shadow-soft p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between px-1">
-              <h2 className="font-display text-xl font-bold text-ink">Top do Ranking Global</h2>
-              <Link to={ROUTES.leagues} className="text-xs font-extrabold text-primary">
-                Ver ranking completo
+          {/* Global Ranking Strip + Top 4 */}
+          <section className="bg-surface rounded-3xl shadow-soft p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-11 h-11 rounded-full bg-surface-butter text-amber-600 flex items-center justify-center shrink-0">
+                  <Trophy className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <h2 className="font-display text-lg font-bold text-ink truncate">
+                      Ranking Global
+                    </h2>
+                    <span className="text-xs font-extrabold text-primary tabular-nums">
+                      #{meInRanking?.position ?? '-'}
+                    </span>
+                  </div>
+                  <p className="text-xs font-semibold text-muted tabular-nums">
+                    {formatNumberPt(stats.totalXp)} XP total · {stats.streakDays}{' '}
+                    {stats.streakDays === 1 ? 'dia' : 'dias'} de ofensiva
+                  </p>
+                </div>
+              </div>
+              <Link
+                to={ROUTES.leagues}
+                className="text-xs sm:text-sm font-extrabold text-primary hover:opacity-80 whitespace-nowrap shrink-0"
+              >
+                Ver ranking
               </Link>
             </div>
-            <div className="flex flex-col gap-2.5">
-              {topFour.map((peer) => (
-                <div
-                  key={peer.userId}
-                  className={`rounded-2xl p-3 flex items-center justify-between gap-3 ${
-                    peer.isCurrentUser ? 'bg-primary-soft' : 'bg-surface-subtle/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-6 text-center font-display font-bold text-sm tabular-nums text-muted">
-                      #{peer.position}
-                    </span>
-                    <Avatar
-                      avatarKey={peer.avatarKey}
-                      photoURL={peer.photoURL}
-                      name={peer.displayName}
-                      size="md"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-ink truncate">
-                        {peer.displayName}
-                      </p>
-                      <p className="text-xs font-semibold text-muted tabular-nums">
-                        {formatNumberPt(peer.totalXp)} XP · {peer.streakDays}d de ofensiva
-                      </p>
+
+            {topFour.length > 0 && (
+              <div className="flex flex-col gap-2.5 pt-2 border-t border-border-hairline">
+                {topFour.map((peer) => (
+                  <div
+                    key={peer.userId}
+                    className={`rounded-2xl p-3 flex items-center justify-between gap-3 ${
+                      peer.isCurrentUser ? 'bg-primary-soft' : 'bg-surface-subtle/60'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-6 text-center font-display font-bold text-sm tabular-nums text-muted">
+                        #{peer.position}
+                      </span>
+                      <Avatar
+                        avatarKey={peer.avatarKey}
+                        photoURL={peer.photoURL}
+                        name={peer.displayName}
+                        size="md"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold text-ink truncate">
+                          {peer.displayName}
+                        </p>
+                        <p className="text-xs font-semibold text-muted tabular-nums">
+                          {formatNumberPt(peer.totalXp)} XP · {peer.streakDays}d de ofensiva
+                        </p>
+                      </div>
                     </div>
+                    {peer.isCurrentUser ? (
+                      <span className="text-[11px] font-extrabold text-primary uppercase pr-2">
+                        Tu
+                      </span>
+                    ) : (
+                      <Button
+                        variant="surface"
+                        size="sm"
+                        onClick={() => {
+                          void challengeMutation
+                            .mutateAsync(peer.username)
+                            .then((res) => showToast(res.message, 'success'));
+                        }}
+                      >
+                        Desafiar
+                      </Button>
+                    )}
                   </div>
-                  {peer.isCurrentUser ? (
-                    <span className="text-[11px] font-extrabold text-primary uppercase pr-2">
-                      Tu
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Recent Activity */}
+          <section className="flex flex-col gap-3">
+            <h2 className="font-display text-xl font-semibold text-ink px-1">Atividade recente</h2>
+            <div className="bg-surface rounded-3xl shadow-soft divide-y divide-border-hairline px-5">
+              {(activities ?? []).length === 0 ? (
+                <p className="py-5 text-sm font-medium text-muted text-center">
+                  Completa a tua primeira lição para veres a tua atividade aqui.
+                </p>
+              ) : (
+                (activities ?? []).slice(0, 4).map((item) => (
+                  <div key={item.id} className="py-4 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {item.kind === 'lesson' ? (
+                        <CheckCircle2 className="w-5 h-5 text-success shrink-0" />
+                      ) : item.kind === 'xp' || item.kind === 'mission' ? (
+                        <Zap className="w-5 h-5 text-primary shrink-0" />
+                      ) : (
+                        <Award className="w-5 h-5 text-amber-600 shrink-0" />
+                      )}
+                      <p className="text-sm font-semibold text-ink truncate">{item.message}</p>
+                    </div>
+                    <span className="text-xs font-bold text-muted shrink-0">
+                      {item.timestampLabel}
                     </span>
-                  ) : (
-                    <Button
-                      variant="surface"
-                      size="sm"
-                      onClick={() => {
-                        void challengeMutation
-                          .mutateAsync(peer.username)
-                          .then((res) => showToast(res.message, 'success'));
-                      }}
-                    >
-                      Desafiar
-                    </Button>
-                  )}
-                </div>
-              ))}
+                  </div>
+                ))
+              )}
             </div>
           </section>
-        </>
-      )}
 
       {/* Edit Profile Modal */}
       <Modal

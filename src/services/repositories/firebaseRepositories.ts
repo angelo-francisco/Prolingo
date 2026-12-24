@@ -28,9 +28,14 @@ import {
 } from '@/src/engine/competitionEngine';
 import { calculateLevelFromXp } from '@/src/engine/levelEngine';
 import {
+  computeStreakOnLessonComplete,
+  computeStreakSnapshot,
+} from '@/src/engine/streakEngine';
+import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
   MISSION_DEFINITIONS,
+  PLAYABLE_LESSON_ORDER,
 } from './courseCatalog';
 import type {
   ActivityItem,
@@ -56,20 +61,6 @@ import type {
   UserStats,
 } from '@/src/types/domain';
 import type { AppRepositories } from './interfaces';
-
-const PLAYABLE_LESSON_ORDER = [
-  'l-fatos',
-  'l-consultas',
-  'l-unificacao',
-  'l-regras',
-  'l-listas',
-  'l-recursao',
-  'l-aritmetica',
-  'l-chefe-backtracking',
-  'l-corte',
-  'l-negacao',
-  'l-chefe-final',
-] as const;
 
 const SEASON_LABEL = 'Temporada 12 · Inverno';
 const COMPETITION_ID = 'comp-s12-w4';
@@ -211,9 +202,17 @@ function formatRelativePt(isoDate: string): string {
   return days === 1 ? 'há 1 dia' : `há ${days} dias`;
 }
 
-function getCurrentWeekdayIndex(): number {
-  const jsDay = new Date().getDay();
-  return jsDay === 0 ? 6 : jsDay - 1; // Mon (0) .. Sun (6)
+function extractLessonTimestampsFromDocs(
+  docs: Array<{ data: () => Record<string, unknown> }>
+): string[] {
+  const result: string[] = [];
+  for (const d of docs) {
+    const raw = d.data();
+    if (raw.kind === 'lesson' && raw.createdAt !== undefined) {
+      result.push(toIsoString(raw.createdAt));
+    }
+  }
+  return result;
 }
 
 function createInitialProgress(userId: string): StoredProgress {
@@ -290,15 +289,23 @@ function getMissionProgressSnapshot(
   previousProgress = 0
 ): number {
   const completed = new Set(progress.completedLessonIds);
-  const recursionCount = ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].filter(
-    (id) => completed.has(id)
-  ).length;
+  const recursionCount = [
+    'l-listas',
+    'l-append-member',
+    'l-recursao',
+    'l-aritmetica',
+    'l-chefe-backtracking',
+  ].filter((id) => completed.has(id)).length;
   const chaptersCompleted = [
-    ['l-fatos', 'l-consultas', 'l-unificacao', 'l-regras'].every((id) => completed.has(id)),
-    ['l-listas', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].every((id) =>
+    ['l-fatos', 'l-consultas', 'l-unificacao', 'l-regras', 'l-operadores-relacionais'].every((id) =>
       completed.has(id)
     ),
-    ['l-corte', 'l-negacao', 'l-chefe-final'].every((id) => completed.has(id)),
+    ['l-listas', 'l-append-member', 'l-recursao', 'l-aritmetica', 'l-chefe-backtracking'].every(
+      (id) => completed.has(id)
+    ),
+    ['l-corte', 'l-negacao', 'l-findall-agregacao', 'l-gramaticas-dcg', 'l-chefe-final'].every(
+      (id) => completed.has(id)
+    ),
   ].filter(Boolean).length;
 
   switch (missionId) {
@@ -342,14 +349,22 @@ function computeMasterySkills(completedIds: string[]): MasterySkill[] {
   return [
     { id: 'sk-fatos', label: 'Fatos & Consultas', percent: pct(['l-fatos', 'l-consultas']) },
     { id: 'sk-unificacao', label: 'Unificação', percent: pct(['l-unificacao']) },
-    { id: 'sk-regras', label: 'Regras Compostas', percent: pct(['l-regras']) },
+    {
+      id: 'sk-regras',
+      label: 'Regras & Comparações',
+      percent: pct(['l-regras', 'l-operadores-relacionais']),
+    },
     {
       id: 'sk-listas',
       label: 'Listas & Recursão',
-      percent: pct(['l-listas', 'l-recursao', 'l-chefe-backtracking']),
+      percent: pct(['l-listas', 'l-append-member', 'l-recursao', 'l-chefe-backtracking']),
     },
     { id: 'sk-aritmetica', label: 'Aritmética (is/2)', percent: pct(['l-aritmetica']) },
-    { id: 'sk-corte', label: 'Corte (!) & Negação', percent: pct(['l-corte', 'l-negacao', 'l-chefe-final']) },
+    {
+      id: 'sk-corte',
+      label: 'Corte, Coleções & DCG',
+      percent: pct(['l-corte', 'l-negacao', 'l-findall-agregacao', 'l-gramaticas-dcg', 'l-chefe-final']),
+    },
   ];
 }
 
@@ -370,6 +385,8 @@ function buildCourseWithStatus(completedIds: string[], claimedBonusIds: string[]
           if (lesson.kind === 'special') {
             if (claimedSet.has(lesson.id)) {
               status = 'completed';
+            } else if (lesson.id === 'l-estrela-2') {
+              status = completedSet.has('l-chefe-backtracking') ? 'current' : 'locked';
             } else if (completedSet.has('l-consultas')) {
               status = 'current';
             } else {
@@ -638,8 +655,23 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async getStats() {
         const uid = requireUid();
-        const progress = await readProgress(uid);
-        return storedProgressToStats(progress);
+        const [progress, actSnap] = await Promise.all([
+          readProgress(uid),
+          getDocs(
+            query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))
+          ),
+        ]);
+        const streak = computeStreakSnapshot({
+          lessonTimestamps: extractLessonTimestampsFromDocs(actSnap.docs),
+          storedStreakDays: progress.streakDays,
+          storedLongestStreakDays: progress.longestStreakDays,
+        });
+        return storedProgressToStats({
+          ...progress,
+          streakDays: streak.effectiveStreakDays,
+          longestStreakDays: streak.longestStreakDays,
+          weekDaysCompleted: streak.weekDaysCompleted,
+        });
       },
 
       async getRecentActivity() {
@@ -827,8 +859,19 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async submitLessonAttempt({ lessonId, answers, durationSeconds }) {
         const uid = requireUid();
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
+        const [profile, progress, missionsSnap, achSnap, actSnap] = await Promise.all([
+          readProfile(uid),
+          readProgress(uid),
+          getDocs(
+            query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(30))
+          ),
+          getDocs(
+            query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(30))
+          ),
+          getDocs(
+            query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))
+          ),
+        ]);
 
         const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
         let lesson: Lesson | null = null;
@@ -863,17 +906,13 @@ export function createFirebaseRepositories(): AppRepositories {
 
         const updatedCompletedIds = alreadyDone
           ? progress.completedLessonIds
-          : [...progress.completedLessonIds, lessonId];
+          : [...progress.completedLessonIds, lessonId].slice(0, 50);
 
-        const weekdayIdx = getCurrentWeekdayIndex();
-        const updatedWeekDays = [...progress.weekDaysCompleted];
-        const hadStudiedToday = updatedWeekDays[weekdayIdx];
-        updatedWeekDays[weekdayIdx] = true;
-
-        const newStreak = hadStudiedToday
-          ? Math.max(1, progress.streakDays)
-          : progress.streakDays + 1;
-        const newLongest = Math.max(progress.longestStreakDays, newStreak);
+        const streakUpdate = computeStreakOnLessonComplete({
+          lessonTimestamps: extractLessonTimestampsFromDocs(actSnap.docs),
+          storedStreakDays: progress.streakDays,
+          storedLongestStreakDays: progress.longestStreakDays,
+        });
 
         const nextProgress: StoredProgress = {
           ...progress,
@@ -883,62 +922,63 @@ export function createFirebaseRepositories(): AppRepositories {
           weeklyXp: progress.weeklyXp + xpEarned,
           todayXp: progress.todayXp + xpEarned,
           sessionXp: progress.sessionXp + xpEarned,
-          streakDays: newStreak,
-          longestStreakDays: newLongest,
+          streakDays: streakUpdate.streakDays,
+          longestStreakDays: streakUpdate.longestStreakDays,
           completedLessonsCount: progress.completedLessonsCount + 1,
           learningMinutes: progress.learningMinutes + Math.max(1, Math.round(durationSeconds / 60)),
-          hearts: Math.max(0, progress.hearts - wrongCount),
+          // Keep hearts fields unchanged for Firestore security rule compatibility.
+          hearts: progress.hearts,
+          maxHearts: progress.maxHearts,
           questionsCorrectTotal: progress.questionsCorrectTotal + correctCount,
-          completedLessonIds: updatedCompletedIds.slice(0, 50),
-          weekDaysCompleted: updatedWeekDays,
+          completedLessonIds: updatedCompletedIds,
+          weekDaysCompleted: streakUpdate.weekDaysCompleted,
           masterySkills: computeMasterySkills(updatedCompletedIds),
         };
 
-        try {
-          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
-            ...nextProgress,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid, 'progress', 'summary'), {
+          ...nextProgress,
+          updatedAt: serverTimestamp(),
+        });
+
+        const lbPayload: Record<string, unknown> = {
+          userId: profile.userId,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          leagueId: nextProgress.leagueId,
+          weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
+          totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
+          streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
+          updatedAt: serverTimestamp(),
+        };
+        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
+
+        // Missions (skip claimed; write only changed docs)
+        const existingMissions = new Map<string, StoredMission>();
+        for (const d of missionsSnap.docs) {
+          existingMissions.set(d.id, d.data() as StoredMission);
         }
+        for (const def of MISSION_DEFINITIONS) {
+          const current = existingMissions.get(def.id);
+          if (current?.status === 'claimed') continue;
 
-        await syncLeaderboardEntry(
-          profile,
-          nextProgress.leagueId,
-          nextProgress.weeklyXp,
-          nextProgress.totalXp,
-          nextProgress.streakDays
-        );
-
-        // Update missions (skip any already claimed due to terminal state lock in rules)
-        try {
-          const missionsSnap = await getDocs(
-            query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(30))
+          const newVal = Math.min(
+            def.target,
+            Math.max(current?.progress ?? 0, getMissionProgressSnapshot(def.id, nextProgress, current?.progress ?? 0))
           );
-          const existingMissions = new Map<string, StoredMission>();
-          for (const d of missionsSnap.docs) {
-            existingMissions.set(d.id, d.data() as StoredMission);
-          }
+          const newStatus = computeMissionStatus(newVal, def.target, current?.status ?? 'not_started');
 
-          for (const def of MISSION_DEFINITIONS) {
-            const current = existingMissions.get(def.id);
-            if (current?.status === 'claimed') continue;
-
-            const newVal = Math.min(
-              def.target,
-              getMissionProgressSnapshot(def.id, nextProgress, current?.progress ?? 0)
-            );
-            const newStatus = computeMissionStatus(newVal, def.target, current?.status ?? 'not_started');
-
+          if (!current || current.progress !== newVal || current.status !== newStatus) {
             if (current) {
-              await updateDoc(doc(db, 'users', uid, 'missions', def.id), {
+              batch.update(doc(db, 'users', uid, 'missions', def.id), {
                 progress: newVal,
                 status: newStatus,
                 updatedAt: serverTimestamp(),
               });
             } else {
-              await setDoc(doc(db, 'users', uid, 'missions', def.id), {
+              batch.set(doc(db, 'users', uid, 'missions', def.id), {
                 missionId: def.id,
                 userId: uid,
                 progress: newVal,
@@ -947,86 +987,104 @@ export function createFirebaseRepositories(): AppRepositories {
               });
             }
           }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/missions`);
         }
 
-        // Update achievements
+        // Achievements (write only changed docs)
         const unlockedAchievements: string[] = [];
         const completedSet = new Set(updatedCompletedIds);
-        try {
-          const achSnap = await getDocs(
-            query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(30))
-          );
-          const existingAch = new Map<string, StoredAchievement>();
-          for (const d of achSnap.docs) {
-            existingAch.set(d.id, d.data() as StoredAchievement);
-          }
-
-          for (const def of ACHIEVEMENT_DEFINITIONS) {
-            const prev = existingAch.get(def.id);
-            let value = prev?.currentProgress ?? 0;
-
-            switch (def.id) {
-              case 'ach-primeiro-passo':
-                value = Math.min(def.target, updatedCompletedIds.length);
-                break;
-              case 'ach-7-dias':
-                value = Math.min(def.target, nextProgress.streakDays);
-                break;
-              case 'ach-mestre-unificacao':
-                value = Math.min(def.target, nextProgress.questionsCorrectTotal);
-                break;
-              case 'ach-1000-xp':
-                value = Math.min(def.target, nextProgress.totalXp);
-                break;
-              case 'ach-zero-backtracking':
-                value = completedSet.has('l-corte') ? 1 : 0;
-                break;
-              case 'ach-lenda-recursao':
-                value = ['l-listas', 'l-recursao'].filter((id) => completedSet.has(id)).length;
-                break;
-              case 'ach-cacador-bugs':
-                value = completedSet.has('l-chefe-backtracking') ? 1 : 0;
-                break;
-              case 'ach-aprendiz-dedicado':
-                value = Math.min(def.target, updatedCompletedIds.length);
-                break;
-              default:
-                break;
-            }
-
-            const isUnlocked = Boolean(prev?.unlocked) || value >= def.target;
-            const currentLevel = isUnlocked ? Math.max(prev?.currentLevel ?? 1, 1) : 1;
-
-            if (isUnlocked && !prev?.unlocked) {
-              unlockedAchievements.push(def.id);
-            }
-
-            const payload: Record<string, unknown> = {
-              achievementId: def.id,
-              userId: uid,
-              unlocked: isUnlocked,
-              currentProgress: value,
-              currentLevel,
-              updatedAt: serverTimestamp(),
-            };
-            const unlockedAt = prev?.unlockedAt ?? (isUnlocked ? new Date().toISOString() : undefined);
-            if (unlockedAt) payload.unlockedAt = unlockedAt;
-
-            if (prev) {
-              await updateDoc(doc(db, 'users', uid, 'achievements', def.id), payload);
-            } else {
-              await setDoc(doc(db, 'users', uid, 'achievements', def.id), payload);
-            }
-          }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/achievements`);
+        const existingAch = new Map<string, StoredAchievement>();
+        for (const d of achSnap.docs) {
+          existingAch.set(d.id, d.data() as StoredAchievement);
         }
 
-        await addActivity(uid, 'lesson', `Concluíste "${lesson.title}" (+${xpEarned} XP).`);
+        for (const def of ACHIEVEMENT_DEFINITIONS) {
+          const prev = existingAch.get(def.id);
+          let value = prev?.currentProgress ?? 0;
+
+          switch (def.id) {
+            case 'ach-primeiro-passo':
+            case 'ach-aprendiz-dedicado':
+              value = Math.min(def.target, updatedCompletedIds.length);
+              break;
+            case 'ach-7-dias':
+              value = Math.min(def.target, nextProgress.streakDays);
+              break;
+            case 'ach-mestre-unificacao':
+              value = Math.min(def.target, nextProgress.questionsCorrectTotal);
+              break;
+            case 'ach-1000-xp':
+              value = Math.min(def.target, nextProgress.totalXp);
+              break;
+            case 'ach-zero-backtracking':
+              value = completedSet.has('l-corte') ? 1 : 0;
+              break;
+            case 'ach-lenda-recursao':
+              value = ['l-listas', 'l-recursao'].filter((id) => completedSet.has(id)).length;
+              break;
+            case 'ach-cacador-bugs':
+              value = completedSet.has('l-chefe-backtracking') ? 1 : 0;
+              break;
+            default:
+              break;
+          }
+
+          const isUnlocked = Boolean(prev?.unlocked) || value >= def.target;
+          const currentLevel = isUnlocked ? Math.max(prev?.currentLevel ?? 1, 1) : 1;
+
+          if (isUnlocked && !prev?.unlocked) {
+            unlockedAchievements.push(def.title);
+          }
+
+          const changed =
+            !prev ||
+            prev.unlocked !== isUnlocked ||
+            prev.currentProgress !== value ||
+            prev.currentLevel !== currentLevel;
+
+          if (!changed) continue;
+
+          const payload: Record<string, unknown> = {
+            achievementId: def.id,
+            userId: uid,
+            unlocked: isUnlocked,
+            currentProgress: value,
+            currentLevel,
+            updatedAt: serverTimestamp(),
+          };
+          const unlockedAt = prev?.unlockedAt ?? (isUnlocked ? new Date().toISOString() : undefined);
+          if (unlockedAt) payload.unlockedAt = unlockedAt;
+
+          if (prev) {
+            batch.update(doc(db, 'users', uid, 'achievements', def.id), payload);
+          } else {
+            batch.set(doc(db, 'users', uid, 'achievements', def.id), payload);
+          }
+        }
+
+        const lessonActId = `act_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        batch.set(doc(db, 'users', uid, 'activities', lessonActId), {
+          activityId: lessonActId,
+          userId: uid,
+          kind: 'lesson',
+          message: `Concluíste "${lesson.title}" (+${xpEarned} XP).`.slice(0, 200),
+          createdAt: serverTimestamp(),
+        });
+
         if (leveledUp) {
-          await addActivity(uid, 'level', `Subiste para o Nível ${newLevel}!`);
+          const lvlActId = `act_${Date.now() + 1}_${Math.random().toString(36).slice(2, 7)}`;
+          batch.set(doc(db, 'users', uid, 'activities', lvlActId), {
+            activityId: lvlActId,
+            userId: uid,
+            kind: 'level',
+            message: `Subiste para o Nível ${newLevel}!`,
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
         }
 
         const nowIso = new Date().toISOString();
@@ -1046,6 +1104,7 @@ export function createFirebaseRepositories(): AppRepositories {
           stats: storedProgressToStats(nextProgress),
           xpEarned,
           leveledUp,
+          streakIncreased: streakUpdate.streakIncreased,
           unlockedAchievements,
         };
       },
@@ -1061,8 +1120,14 @@ export function createFirebaseRepositories(): AppRepositories {
         if (lessonId === 'l-estrela-1' && !progress.completedLessonIds.includes('l-consultas')) {
           throw new Error('Conclui primeiro o Nível 2 para desbloquear este desafio estrela.');
         }
+        if (
+          lessonId === 'l-estrela-2' &&
+          !progress.completedLessonIds.includes('l-chefe-backtracking')
+        ) {
+          throw new Error('Derrota primeiro o Chefe de Backtracking para desbloquear este desafio estrela.');
+        }
 
-        const xpEarned = 40;
+        const xpEarned = lessonId === 'l-estrela-2' ? 50 : 40;
         const newTotalXp = progress.totalXp + xpEarned;
         const nextProgress: StoredProgress = {
           ...progress,

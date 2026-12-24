@@ -9,6 +9,10 @@ import {
   resolveWeeklyCompetition,
 } from '../src/engine/competitionEngine.ts';
 import { calculateLevelFromXp } from '../src/engine/levelEngine.ts';
+import {
+  computeStreakOnLessonComplete,
+  computeStreakSnapshot,
+} from '../src/engine/streakEngine.ts';
 import { isValidId, requireFirebaseAuth, type AuthedRequest } from './auth.ts';
 import {
   FirestoreRestError,
@@ -26,9 +30,9 @@ import {
   computeMasterySkills,
   createInitialProgress,
   ensureUserProvisioned,
+  extractLessonTimestamps,
   formatRelativePt,
   getCompetitionWindow,
-  getCurrentWeekdayIndex,
   getGlobalLeaderboard,
   getMissionProgressSnapshot,
   readProgressOrInit,
@@ -258,9 +262,32 @@ apiRouter.post('/users/me/onboarding', async (req: AuthedRequest, res) => {
 apiRouter.get('/users/me/stats', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
-    res.json(toUserStats(progress));
+    const [progress, activityDocs] = await Promise.all([
+      readProgressOrInit(uid, idToken),
+      fsRunQuery<{ kind?: string; createdAt?: string }>({
+        parentPath: `users/${uid}`,
+        collectionId: 'activities',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 50,
+        idToken,
+      }),
+    ]);
+
+    const streak = computeStreakSnapshot({
+      lessonTimestamps: extractLessonTimestamps(activityDocs),
+      storedStreakDays: progress.streakDays,
+      storedLongestStreakDays: progress.longestStreakDays,
+    });
+
+    res.json(
+      toUserStats({
+        ...progress,
+        streakDays: streak.effectiveStreakDays,
+        longestStreakDays: streak.longestStreakDays,
+        weekDaysCompleted: streak.weekDaysCompleted,
+      })
+    );
   } catch (error) {
     handleRouteError(res, error);
   }
@@ -427,8 +454,38 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
 
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    // Fetch profile, progress, missions, achievements, and activities in one parallel batch
+    const [existingProfile, progress, existingMissionDocs, existingAchDocs, activityDocs] =
+      await Promise.all([
+        fsGetDoc<StoredProfile>(`users/${uid}`, idToken),
+        readProgressOrInit(uid, idToken),
+        fsRunQuery<StoredMission>({
+          parentPath: `users/${uid}`,
+          collectionId: 'missions',
+          whereField: 'userId',
+          whereValue: uid,
+          limit: 30,
+          idToken,
+        }),
+        fsRunQuery<StoredAchievement>({
+          parentPath: `users/${uid}`,
+          collectionId: 'achievements',
+          whereField: 'userId',
+          whereValue: uid,
+          limit: 30,
+          idToken,
+        }),
+        fsRunQuery<{ kind?: string; createdAt?: string }>({
+          parentPath: `users/${uid}`,
+          collectionId: 'activities',
+          whereField: 'userId',
+          whereValue: uid,
+          limit: 50,
+          idToken,
+        }),
+      ]);
+
+    const profile = existingProfile ?? (await ensureUserProvisioned(req.auth!));
     const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
 
     let lesson = null;
@@ -472,13 +529,11 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       ? progress.completedLessonIds
       : [...progress.completedLessonIds, lessonId].slice(0, 50);
 
-    const weekdayIdx = getCurrentWeekdayIndex();
-    const updatedWeekDays = [...progress.weekDaysCompleted];
-    const hadStudiedToday = updatedWeekDays[weekdayIdx];
-    updatedWeekDays[weekdayIdx] = true;
-
-    const newStreak = hadStudiedToday ? Math.max(1, progress.streakDays) : progress.streakDays + 1;
-    const newLongest = Math.max(progress.longestStreakDays, newStreak);
+    const streakUpdate = computeStreakOnLessonComplete({
+      lessonTimestamps: extractLessonTimestamps(activityDocs),
+      storedStreakDays: progress.streakDays,
+      storedLongestStreakDays: progress.longestStreakDays,
+    });
 
     const nextProgress = {
       ...progress,
@@ -488,35 +543,21 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       weeklyXp: progress.weeklyXp + xpEarned,
       todayXp: progress.todayXp + xpEarned,
       sessionXp: progress.sessionXp + xpEarned,
-      streakDays: newStreak,
-      longestStreakDays: newLongest,
+      streakDays: streakUpdate.streakDays,
+      longestStreakDays: streakUpdate.longestStreakDays,
       completedLessonsCount: progress.completedLessonsCount + 1,
-      learningMinutes: progress.learningMinutes + Math.max(1, Math.round(parsed.data.durationSeconds / 60)),
-      hearts: Math.max(0, progress.hearts - wrongCount),
+      learningMinutes:
+        progress.learningMinutes + Math.max(1, Math.round(parsed.data.durationSeconds / 60)),
+      // Keep hearts fields unchanged for Firestore security rule compatibility (lives removed from gameplay).
+      hearts: progress.hearts,
+      maxHearts: progress.maxHearts,
       questionsCorrectTotal: progress.questionsCorrectTotal + correctCount,
       completedLessonIds: updatedCompletedIds,
-      weekDaysCompleted: updatedWeekDays,
+      weekDaysCompleted: streakUpdate.weekDaysCompleted,
       masterySkills: computeMasterySkills(updatedCompletedIds),
     };
 
-    const existingMissionDocs = await fsRunQuery<StoredMission>({
-      parentPath: `users/${uid}`,
-      collectionId: 'missions',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const missionMap = new Map(existingMissionDocs.map((m) => [m.missionId, m]));
-
-    const existingAchDocs = await fsRunQuery<StoredAchievement>({
-      parentPath: `users/${uid}`,
-      collectionId: 'achievements',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const achMap = new Map(existingAchDocs.map((a) => [a.achievementId, a]));
 
     const writes: CommitWrite[] = [
@@ -563,6 +604,7 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       stats: toUserStats(nextProgress),
       xpEarned,
       leveledUp,
+      streakIncreased: streakUpdate.streakIncreased,
       unlockedAchievements: achResult.unlockedAchievements,
       newlyClaimableMissions: missionResult.newlyClaimable,
     });
@@ -595,7 +637,14 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       return;
     }
 
-    const xpEarned = 40;
+    if (lessonId === 'l-estrela-2' && !progress.completedLessonIds.includes('l-chefe-backtracking')) {
+      res.status(403).json({
+        error: 'Derrota primeiro o Chefe de Backtracking para desbloquear este desafio estrela.',
+      });
+      return;
+    }
+
+    const xpEarned = lessonId === 'l-estrela-2' ? 50 : 40;
     const newTotalXp = progress.totalXp + xpEarned;
     const nextProgress = {
       ...progress,

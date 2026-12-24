@@ -114,9 +114,9 @@ export function useSubmitLessonMutation() {
       answers: LessonAnswerRecord[];
       durationSeconds: number;
     }) => repositories.learning.submitLessonAttempt(params),
-    onSuccess: () => {
+    onSuccess: (data) => {
+      qc.setQueryData(QUERY_KEYS.stats, data.stats);
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.course });
-      void qc.invalidateQueries({ queryKey: QUERY_KEYS.stats });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.missions });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.achievements });
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.competition });

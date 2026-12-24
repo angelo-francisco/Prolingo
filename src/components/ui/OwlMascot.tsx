@@ -24,12 +24,12 @@ export function OwlMascot({
 
   return (
     <div
-      className={`${SIZE_CLASSES[size]} rounded-full bg-surface-butter overflow-hidden shrink-0 flex items-center justify-center ${className}`}
+      className={`${SIZE_CLASSES[size]} shrink-0 flex items-center justify-center ${className}`}
     >
       {failed ? (
         <svg
           viewBox="0 0 64 64"
-          className="w-full h-full p-1"
+          className="w-full h-full"
           aria-label={alt}
           role="img"
         >
@@ -47,7 +47,7 @@ export function OwlMascot({
           alt={alt}
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="w-full h-full object-cover"
+          className="w-full h-full object-contain"
         />
       )}
     </div>

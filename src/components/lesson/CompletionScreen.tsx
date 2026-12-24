@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Flame, Flag, PartyPopper } from 'lucide-react';
-import { OwlMascot } from '@/src/components/ui/OwlMascot';
+import { Flame, Flag } from 'lucide-react';
+import { PrologOwl, getCompletionOwlState } from '@/src/lib/prolog-owl';
 import type { Lesson, Question, SubmitLessonResult } from '@/src/types/domain';
 import type { ReviewSnapshot } from '@/src/stores/lessonSessionStore';
 
@@ -95,14 +95,12 @@ export function CompletionScreen({
       </div>
 
       <div className="relative z-10 w-full max-w-md mx-auto flex flex-col items-center gap-5 pb-32">
-        {/* Owl Mascot Celebration Ring */}
-        <div className="relative animate-celebrate-pop">
-          <div className="w-28 h-28 rounded-full bg-surface ring-4 ring-primary-soft p-2 shadow-soft flex items-center justify-center animate-float-slow">
-            <OwlMascot size="xl" className="w-full h-full" />
-          </div>
-          <span className="absolute -bottom-1 -right-1 w-9 h-9 rounded-full bg-success text-white shadow-soft flex items-center justify-center">
-            <PartyPopper className="w-4 h-4" />
-          </span>
+        {/* Animated Inspector Owl Mascot */}
+        <div className="relative flex items-center justify-center animate-celebrate-pop pt-1">
+          <PrologOwl
+            state={getCompletionOwlState(accuracy)}
+            size={168}
+          />
         </div>
 
         {/* Title */}
@@ -159,19 +157,22 @@ export function CompletionScreen({
           </div>
         </div>
 
-        {/* Streak Butter Banner */}
-        <div className="w-full rounded-2xl bg-surface-butter px-4 py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <Flame className="w-5 h-5 text-primary fill-primary shrink-0" />
-            <div className="min-w-0">
-              <p className="text-sm font-extrabold text-butter-ink">Ofensiva atualizada</p>
-              <p className="text-xs font-semibold text-butter-ink/80">
-                {result.stats.streakDays} {result.stats.streakDays === 1 ? 'dia seguido' : 'dias seguidos'} a praticar
-              </p>
+        {/* Streak Butter Banner — shown strictly on the first lesson of the day */}
+        {Boolean(result.streakIncreased) && (
+          <div className="w-full rounded-2xl bg-surface-butter px-4 py-3.5 flex items-center justify-between gap-3 animate-pop-in">
+            <div className="flex items-center gap-3 min-w-0">
+              <Flame className="w-5 h-5 text-primary fill-primary shrink-0" />
+              <div className="min-w-0">
+                <p className="text-sm font-extrabold text-butter-ink">Ofensiva atualizada</p>
+                <p className="text-xs font-semibold text-butter-ink/80">
+                  {result.stats.streakDays}{' '}
+                  {result.stats.streakDays === 1 ? 'dia seguido' : 'dias seguidos'} a praticar
+                </p>
+              </div>
             </div>
+            <span className="text-xs font-extrabold text-[#C2410C] shrink-0">+1 dia</span>
           </div>
-          <span className="text-xs font-extrabold text-[#C2410C] shrink-0">+1 dia</span>
-        </div>
+        )}
 
         {result.leveledUp && (
           <div className="w-full rounded-2xl bg-primary text-white px-4 py-3 text-center text-sm font-extrabold shadow-soft animate-celebrate-pop">
