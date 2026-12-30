@@ -310,7 +310,7 @@ export function MissionsPage() {
             </h2>
           </div>
           <span className="text-xs font-bold text-muted tabular-nums">
-            Novas em {countdown}
+            Reiniciam em {countdown}
           </span>
         </div>
 

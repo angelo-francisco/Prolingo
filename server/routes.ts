@@ -3,8 +3,12 @@ import { z } from 'zod';
 import {
   ACHIEVEMENT_DEFINITIONS,
   MISSION_DEFINITIONS,
-  getLessonWithStatusById,
 } from '../src/services/repositories/courseCatalog.ts';
+import {
+  applyCourseStatus,
+  getDynamicBonusReward,
+  getLessonFromCourseById,
+} from '../src/lib/cms/courseCms.ts';
 import {
   getLeagueById,
   resolveWeeklyCompetition,
@@ -14,8 +18,14 @@ import {
   computeStreakOnLessonComplete,
   computeStreakSnapshot,
 } from '../src/engine/streakEngine.ts';
+import { adminRouter } from './adminRoutes.ts';
 import { isValidId, requireFirebaseAuth, type AuthedRequest } from './auth.ts';
+import { getPublishedCourse } from './courseStore.ts';
 import { createRateLimiter } from './rateLimit.ts';
+import {
+  USERNAME_PATTERN,
+  USERNAME_TAKEN_MESSAGE,
+} from '../src/lib/username.ts';
 import {
   FirestoreRestError,
   fsCommit,
@@ -24,10 +34,8 @@ import {
   type CommitWrite,
 } from './firestoreRest.ts';
 import {
-  BONUS_XP_REWARDS,
   buildActivityWrite,
   buildCompetitionGroup,
-  buildCourseWithStatus,
   buildLeaderboardWrite,
   buildSeedWrites,
   computeMasterySkills,
@@ -40,6 +48,7 @@ import {
   getMissionProgressSnapshot,
   invalidateLeaderboardCache,
   invalidateUserCache,
+  isUsernameTakenInLeaderboard,
   readProgressOrInit,
   readUserActivitiesCached,
   reconcileAchievements,
@@ -70,7 +79,12 @@ const writeRateLimiter = createRateLimiter({
 
 apiRouter.use(generalRateLimiter);
 apiRouter.use((req, res, next) => {
-  if (req.method === 'POST' || req.method === 'PATCH' || req.method === 'DELETE') {
+  if (
+    req.method === 'POST' ||
+    req.method === 'PUT' ||
+    req.method === 'PATCH' ||
+    req.method === 'DELETE'
+  ) {
     writeRateLimiter(req, res, next);
     return;
   }
@@ -89,6 +103,7 @@ const updateProfileBodySchema = z.object({
   dailyXpGoal: z.number().int().min(10).max(500).optional(),
   notificationsEnabled: z.boolean().optional(),
   soundEnabled: z.boolean().optional(),
+  showPhotoInRanking: z.boolean().optional(),
 });
 
 const onboardingBodySchema = z.object({
@@ -138,6 +153,7 @@ apiRouter.get('/health', (_req, res) => {
 
 // Require verified Firebase ID Token on all remaining routes
 apiRouter.use(requireFirebaseAuth);
+apiRouter.use('/admin', adminRouter);
 
 apiRouter.post('/auth/bootstrap', async (req: AuthedRequest, res) => {
   try {
@@ -152,6 +168,43 @@ apiRouter.get('/users/me', async (req: AuthedRequest, res) => {
   try {
     const profile = await ensureUserProvisioned(req.auth!);
     res.json(toPublicUser(profile));
+  } catch (error) {
+    handleRouteError(res, error);
+  }
+});
+
+apiRouter.get('/users/username-availability', async (req: AuthedRequest, res) => {
+  const raw = typeof req.query.username === 'string' ? req.query.username : '';
+  const clean = raw.trim().toLowerCase().replace(/^@+/, '');
+  if (!USERNAME_PATTERN.test(clean)) {
+    res.json({ username: clean, available: false, isCurrent: false, reason: 'invalid' });
+    return;
+  }
+
+  try {
+    const { uid, idToken } = req.auth!;
+    const existing = await ensureUserProvisioned(req.auth!);
+    const currentClean = sanitizeUsername(existing.username);
+
+    if (clean === currentClean) {
+      res.json({ username: clean, available: true, isCurrent: true });
+      return;
+    }
+
+    const [reservation, takenInLeaderboard] = await Promise.all([
+      fsGetDoc<{ userId?: string }>(`usernames/${clean}`, idToken),
+      isUsernameTakenInLeaderboard(clean, uid, idToken),
+    ]);
+
+    if (
+      (reservation?.userId && reservation.userId !== uid) ||
+      takenInLeaderboard
+    ) {
+      res.json({ username: clean, available: false, isCurrent: false, reason: 'taken' });
+      return;
+    }
+
+    res.json({ username: clean, available: true, isCurrent: false });
   } catch (error) {
     handleRouteError(res, error);
   }
@@ -216,13 +269,54 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
       merged.soundEnabled = parsed.data.soundEnabled;
       updateMask.push('soundEnabled');
     }
+    if (parsed.data.showPhotoInRanking !== undefined) {
+      updates.showPhotoInRanking = parsed.data.showPhotoInRanking;
+      merged.showPhotoInRanking = parsed.data.showPhotoInRanking;
+      updateMask.push('showPhotoInRanking');
+    }
 
     if (updateMask.length === 0) {
       res.status(400).json({ error: 'Nenhum campo válido para atualizar.' });
       return;
     }
 
+    const extraWrites: CommitWrite[] = [];
+    if (parsed.data.username !== undefined) {
+      const nextUsername = sanitizeUsername(parsed.data.username);
+      const oldUsername = sanitizeUsername(existing.username);
+      if (nextUsername !== oldUsername) {
+        const [nextReservation, oldReservation, takenInLeaderboard] = await Promise.all([
+          fsGetDoc<{ userId?: string }>(`usernames/${nextUsername}`, idToken),
+          fsGetDoc<{ userId?: string }>(`usernames/${oldUsername}`, idToken),
+          isUsernameTakenInLeaderboard(nextUsername, uid, idToken),
+        ]);
+        if (
+          (nextReservation?.userId && nextReservation.userId !== uid) ||
+          takenInLeaderboard
+        ) {
+          res.status(409).json({ error: USERNAME_TAKEN_MESSAGE });
+          return;
+        }
+        if (nextReservation?.userId !== uid) {
+          extraWrites.push({
+            docPath: `usernames/${nextUsername}`,
+            mode: 'set',
+            data: { username: nextUsername, userId: uid },
+            serverTimestamps: ['updatedAt'],
+          });
+        }
+        if (oldReservation?.userId === uid) {
+          extraWrites.push({
+            docPath: `usernames/${oldUsername}`,
+            mode: 'delete',
+            data: {},
+          });
+        }
+      }
+    }
+
     const writes: CommitWrite[] = [
+      ...extraWrites,
       {
         docPath: `users/${uid}`,
         mode: 'update',
@@ -236,7 +330,8 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
       parsed.data.displayName !== undefined ||
       parsed.data.username !== undefined ||
       parsed.data.avatarKey !== undefined ||
-      parsed.data.photoURL !== undefined
+      parsed.data.photoURL !== undefined ||
+      parsed.data.showPhotoInRanking !== undefined
     ) {
       writes.push(
         buildLeaderboardWrite(
@@ -255,7 +350,8 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
       parsed.data.displayName !== undefined ||
       parsed.data.username !== undefined ||
       parsed.data.avatarKey !== undefined ||
-      parsed.data.photoURL !== undefined
+      parsed.data.photoURL !== undefined ||
+      parsed.data.showPhotoInRanking !== undefined
     ) {
       invalidateLeaderboardCache();
     }
@@ -440,8 +536,11 @@ apiRouter.post('/users/me/reset', async (req: AuthedRequest, res) => {
 apiRouter.get('/course', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    const progress = await readProgressOrInit(uid, idToken);
-    res.json(buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds));
+    const [progress, course] = await Promise.all([
+      readProgressOrInit(uid, idToken),
+      getPublishedCourse(idToken),
+    ]);
+    res.json(applyCourseStatus(course, progress.completedLessonIds, progress.claimedBonusIds));
   } catch (error) {
     handleRouteError(res, error);
   }
@@ -456,8 +555,12 @@ apiRouter.get('/lessons/:lessonId', async (req: AuthedRequest, res) => {
 
   try {
     const { uid, idToken } = req.auth!;
-    const progress = await readProgressOrInit(uid, idToken);
-    const found = getLessonWithStatusById(
+    const [progress, course] = await Promise.all([
+      readProgressOrInit(uid, idToken),
+      getPublishedCourse(idToken),
+    ]);
+    const found = getLessonFromCourseById(
+      course,
       lessonId,
       progress.completedLessonIds,
       progress.claimedBonusIds
@@ -488,10 +591,11 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
   try {
     const { uid, idToken } = req.auth!;
     // Fetch profile, progress, missions, achievements, and activities in one parallel batch
-    const [existingProfile, progress, existingMissionDocs, existingAchDocs, activityDocs] =
+    const [existingProfile, progress, course, existingMissionDocs, existingAchDocs, activityDocs] =
       await Promise.all([
         fsGetDoc<StoredProfile>(`users/${uid}`, idToken),
         readProgressOrInit(uid, idToken),
+        getPublishedCourse(idToken),
         fsRunQuery<StoredMission>({
           parentPath: `users/${uid}`,
           collectionId: 'missions',
@@ -519,7 +623,8 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       ]);
 
     const profile = existingProfile ?? (await ensureUserProvisioned(req.auth!));
-    const lesson = getLessonWithStatusById(
+    const lesson = getLessonFromCourseById(
+      course,
       lessonId,
       progress.completedLessonIds,
       progress.claimedBonusIds
@@ -565,7 +670,7 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
 
     const updatedCompletedIds = alreadyDone
       ? progress.completedLessonIds
-      : [...progress.completedLessonIds, lessonId].slice(0, 50);
+      : [...progress.completedLessonIds, lessonId].slice(0, 200);
 
     const streakUpdate = computeStreakOnLessonComplete({
       lessonTimestamps: extractLessonTimestamps(activityDocs),
@@ -660,17 +765,12 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
     return;
   }
 
-  const xpEarned = BONUS_XP_REWARDS[lessonId];
-  if (xpEarned === undefined) {
-    res.status(404).json({ error: 'Desafio estrela não encontrado.' });
-    return;
-  }
-
   try {
     const { uid, idToken } = req.auth!;
-    const [profile, progress, existingMissionDocs, existingAchDocs] = await Promise.all([
+    const [profile, progress, course, existingMissionDocs, existingAchDocs] = await Promise.all([
       ensureUserProvisioned(req.auth!),
       readProgressOrInit(uid, idToken),
+      getPublishedCourse(idToken),
       fsRunQuery<StoredMission>({
         parentPath: `users/${uid}`,
         collectionId: 'missions',
@@ -689,21 +789,26 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       }),
     ]);
 
+    const xpEarned = getDynamicBonusReward(course, lessonId);
+    const bonusLesson = getLessonFromCourseById(
+      course,
+      lessonId,
+      progress.completedLessonIds,
+      progress.claimedBonusIds
+    );
+    if (xpEarned === null || !bonusLesson || bonusLesson.kind !== 'special') {
+      res.status(404).json({ error: 'Desafio estrela não encontrado.' });
+      return;
+    }
+
     if (progress.claimedBonusIds.includes(lessonId)) {
       res.json({ xpEarned: 0, stats: toUserStats(progress) });
       return;
     }
 
-    if (lessonId === 'l-estrela-1' && !progress.completedLessonIds.includes('l-consultas')) {
+    if (bonusLesson.status === 'locked') {
       res.status(403).json({
-        error: 'Conclui primeiro o Nível 2 para desbloquear este desafio estrela.',
-      });
-      return;
-    }
-
-    if (lessonId === 'l-estrela-2' && !progress.completedLessonIds.includes('l-chefe-backtracking')) {
-      res.status(403).json({
-        error: 'Derrota primeiro o Chefe de Backtracking para desbloquear este desafio estrela.',
+        error: 'Completa primeiro o nível anterior para desbloquear este desafio estrela.',
       });
       return;
     }
@@ -716,7 +821,7 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       weeklyXp: progress.weeklyXp + xpEarned,
       todayXp: progress.todayXp + xpEarned,
       sessionXp: progress.sessionXp + xpEarned,
-      claimedBonusIds: [...progress.claimedBonusIds, lessonId].slice(0, 20),
+      claimedBonusIds: [...progress.claimedBonusIds, lessonId].slice(0, 50),
     };
 
     const missionMap = new Map(existingMissionDocs.map((m) => [m.missionId, m]));

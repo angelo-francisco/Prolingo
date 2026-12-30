@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { getFirebaseConfig } from './firebaseConfig.ts';
+import {
+  ADMIN_PRIMARY_EMAIL,
+  isAllowedAdminEmail,
+  verifyAdminElevationToken,
+} from './adminSecurity.ts';
 
 export interface AuthenticatedUser {
   uid: string;
@@ -8,6 +13,10 @@ export interface AuthenticatedUser {
   emailVerified: boolean;
   displayName?: string;
   photoURL?: string;
+  mfaTotpEnrolled: boolean;
+  mfaTotpEnrollmentId?: string;
+  signInProvider?: string;
+  signInSecondFactor?: string;
   idToken: string;
 }
 
@@ -43,7 +52,45 @@ interface IdentityToolkitLookupResponse {
     emailVerified?: boolean;
     displayName?: string;
     photoUrl?: string;
+    phoneNumber?: string;
+    mfaInfo?: Array<{
+      mfaEnrollmentId?: string;
+      displayName?: string;
+      phoneInfo?: string;
+      totpInfo?: Record<string, unknown>;
+    }>;
   }>;
+}
+
+function decodeJwtPayloadUnsafe(idToken: string): {
+  signInProvider?: string;
+  signInSecondFactor?: string;
+  phoneNumber?: string;
+} {
+  try {
+    const parts = idToken.split('.');
+    if (parts.length !== 3) return {};
+    const parsed = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+      phone_number?: unknown;
+      firebase?: {
+        sign_in_provider?: unknown;
+        sign_in_second_factor?: unknown;
+      };
+    };
+    return {
+      signInProvider:
+        typeof parsed.firebase?.sign_in_provider === 'string'
+          ? parsed.firebase.sign_in_provider
+          : undefined,
+      signInSecondFactor:
+        typeof parsed.firebase?.sign_in_second_factor === 'string'
+          ? parsed.firebase.sign_in_second_factor
+          : undefined,
+      phoneNumber: typeof parsed.phone_number === 'string' ? parsed.phone_number : undefined,
+    };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -79,12 +126,21 @@ async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser
     return null;
   }
 
+  // Claims are extracted only AFTER Identity Toolkit verifies signature & revocation status.
+  const tokenClaims = decodeJwtPayloadUnsafe(idToken);
+  const mfaList = Array.isArray(user.mfaInfo) ? user.mfaInfo : [];
+  const totpMfa = mfaList.find((m) => Boolean(m.totpInfo));
+
   const verifiedUser: Omit<AuthenticatedUser, 'idToken'> = {
     uid: user.localId,
     email: user.email ?? '',
     emailVerified: Boolean(user.emailVerified),
     displayName: user.displayName,
     photoURL: user.photoUrl,
+    mfaTotpEnrolled: Boolean(totpMfa),
+    mfaTotpEnrollmentId: totpMfa?.mfaEnrollmentId,
+    signInProvider: tokenClaims.signInProvider,
+    signInSecondFactor: tokenClaims.signInSecondFactor,
   };
 
   pruneTokenCache(now);
@@ -94,6 +150,10 @@ async function verifyFirebaseIdToken(idToken: string): Promise<AuthenticatedUser
     ...verifiedUser,
     idToken,
   };
+}
+
+export function invalidateAuthTokenCache(idToken: string): void {
+  tokenCache.delete(hashToken(idToken));
 }
 
 export async function requireFirebaseAuth(
@@ -131,4 +191,54 @@ export async function requireFirebaseAuth(
     console.error('Auth verification error:', error instanceof Error ? error.message : String(error));
     res.status(500).json({ error: 'Erro ao validar a sessão.' });
   }
+}
+
+function isAuthorizedGoogleAdmin(user: AuthenticatedUser | undefined): user is AuthenticatedUser {
+  if (!user || !user.emailVerified || !isAllowedAdminEmail(user.email)) {
+    return false;
+  }
+  if (user.signInProvider && user.signInProvider !== 'google.com') {
+    return false;
+  }
+  return true;
+}
+
+export function requireAdminIdentity(req: AuthedRequest, res: Response, next: NextFunction): void {
+  if (!isAuthorizedGoogleAdmin(req.auth)) {
+    res.status(403).json({
+      error: `Acesso exclusivo à conta Google autorizada (${ADMIN_PRIMARY_EMAIL}).`,
+    });
+    return;
+  }
+  next();
+}
+
+export function requireFullAdminSession(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const user = req.auth;
+  if (!isAuthorizedGoogleAdmin(user)) {
+    res.status(403).json({
+      error: `Acesso exclusivo à conta Google autorizada (${ADMIN_PRIMARY_EMAIL}).`,
+    });
+    return;
+  }
+
+  const elevationHeader =
+    typeof req.headers['x-admin-elevation'] === 'string'
+      ? req.headers['x-admin-elevation'].trim()
+      : undefined;
+
+  const hasFirebaseTotpFactor = user.signInSecondFactor === 'totp';
+  const validElevation = verifyAdminElevationToken(elevationHeader, {
+    uid: user.uid,
+    email: user.email,
+  });
+
+  if (!hasFirebaseTotpFactor && !validElevation) {
+    res.status(403).json({
+      error: 'Validação obrigatória com Authenticator ou Impressão Digital em falta ou expirada.',
+    });
+    return;
+  }
+
+  next();
 }

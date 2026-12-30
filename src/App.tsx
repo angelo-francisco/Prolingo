@@ -2,9 +2,11 @@ import { Suspense, lazy, useEffect, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/src/stores/authStore';
+import { useUserProfile } from '@/src/hooks/queries';
 import { ROUTES } from '@/src/types/navigation';
 import { AppShell } from '@/src/components/layout/AppShell';
 import { ToastViewport } from '@/src/components/ui/ToastViewport';
+import { LessonTransitionOverlay } from '@/src/components/ui/LessonTransitionOverlay';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { LoadingScreen } from '@/src/pages/LoadingScreen';
 import { LandingPage } from '@/src/pages/LandingPage';
@@ -42,6 +44,9 @@ const AchievementsPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const AdminPage = lazy(() =>
+  import('@/src/pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -66,10 +71,40 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function RequireOnboarded({ children }: { children: ReactNode }) {
+  const hint = useAuthStore((s) => s.onboardingCompletedHint);
+  const setHint = useAuthStore((s) => s.setOnboardingCompletedHint);
+  const { data: profile, isLoading } = useUserProfile();
+
+  useEffect(() => {
+    if (profile) {
+      setHint(Boolean(profile.onboardingCompleted));
+    }
+  }, [profile, setHint]);
+
+  if (profile && !profile.onboardingCompleted) {
+    return <Navigate to={ROUTES.onboarding} replace />;
+  }
+  if (!profile && isLoading && hint !== true) {
+    return <LoadingScreen />;
+  }
+  return <>{children}</>;
+}
+
 function RedirectIfAuthed({ children }: { children: ReactNode }) {
   const session = useAuthStore((s) => s.session);
+  const isSigningIn = useAuthStore((s) => s.isSigningIn);
+  const onboardingCompletedHint = useAuthStore((s) => s.onboardingCompletedHint);
+  if (isSigningIn) {
+    return <>{children}</>;
+  }
   if (session) {
-    return <Navigate to={ROUTES.map} replace />;
+    return (
+      <Navigate
+        to={onboardingCompletedHint === false ? ROUTES.onboarding : ROUTES.map}
+        replace
+      />
+    );
   }
   return <>{children}</>;
 }
@@ -132,6 +167,9 @@ function AppRoutes() {
           }
         />
 
+        {/* Protected Admin Console (enforces Google + Firebase Phone SMS + Authenticator TOTP) */}
+        <Route path={ROUTES.admin} element={<AdminPage />} />
+
         {/* Fullscreen Interactive Lesson Player */}
         <Route
           path={ROUTES.lessonPattern}
@@ -146,7 +184,9 @@ function AppRoutes() {
         <Route
           element={
             <RequireAuth>
-              <AppShell />
+              <RequireOnboarded>
+                <AppShell />
+              </RequireOnboarded>
             </RequireAuth>
           }
         >
@@ -179,6 +219,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <AppRoutes />
+          <LessonTransitionOverlay />
           <ToastViewport />
         </BrowserRouter>
       </QueryClientProvider>

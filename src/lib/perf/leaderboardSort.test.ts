@@ -32,3 +32,62 @@ test('buildRankedLeaderboard ranks by XP or streak with deterministic tie-breake
   );
   assert.equal(byStreak.currentUserEntry?.position, 3);
 });
+
+test('buildRankedLeaderboard hides profile photo by default and respects showPhotoInRanking opt-in', () => {
+  const sample = [
+    {
+      userId: 'legacy',
+      displayName: 'Legacy',
+      username: 'legacy',
+      avatarKey: 'google' as const,
+      photoURL: 'https://example.com/legacy.png',
+      totalXp: 400,
+    },
+    {
+      userId: 'hidden',
+      displayName: 'Hidden',
+      username: 'hidden',
+      avatarKey: 'google' as const,
+      photoURL: 'https://example.com/hidden.png',
+      showPhotoInRanking: false,
+      totalXp: 300,
+    },
+    {
+      userId: 'visible',
+      displayName: 'Visible',
+      username: 'visible',
+      avatarKey: 'google' as const,
+      photoURL: 'https://example.com/visible.png',
+      showPhotoInRanking: true,
+      totalXp: 200,
+    },
+    {
+      userId: 'custom',
+      displayName: 'Custom',
+      username: 'custom',
+      avatarKey: 'lucas' as const,
+      photoURL: 'https://example.com/custom.png',
+      showPhotoInRanking: false,
+      totalXp: 100,
+    },
+  ];
+
+  const ranked = buildRankedLeaderboard(sample, 'legacy', 'xp');
+  const byId = new Map(ranked.entries.map((e) => [e.userId, e]));
+
+  // Already-registered user without showPhotoInRanking field -> photo stripped, falls back to owl
+  assert.equal(byId.get('legacy')?.photoURL, undefined);
+  assert.equal(byId.get('legacy')?.avatarKey, 'owl');
+
+  // Explicitly disabled -> photo stripped, falls back to owl
+  assert.equal(byId.get('hidden')?.photoURL, undefined);
+  assert.equal(byId.get('hidden')?.avatarKey, 'owl');
+
+  // Explicitly enabled -> photo preserved with google avatarKey
+  assert.equal(byId.get('visible')?.photoURL, 'https://example.com/visible.png');
+  assert.equal(byId.get('visible')?.avatarKey, 'google');
+
+  // Non-google chosen avatar kept even when showPhotoInRanking is false
+  assert.equal(byId.get('custom')?.photoURL, undefined);
+  assert.equal(byId.get('custom')?.avatarKey, 'lucas');
+});

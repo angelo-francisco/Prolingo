@@ -16,6 +16,7 @@ export const ROUTES = {
   profile: '/perfil',
   achievements: '/conquistas',
   settings: '/definicoes',
+  admin: '/admin',
 } as const;
 
 export type PrimaryNavKey = 'map' | 'leagues' | 'missions' | 'profile';

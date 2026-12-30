@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { LOGIN_OWL_MOODS, PrologOwl, getNextMoodIndex } from '@/src/lib/prolog-owl';
 import { playSound } from '@/src/lib/soundEffects';
 import { Button } from '@/src/components/ui/Button';
 import { APP_CONFIG } from '@/src/config/env';
 import { ROUTES } from '@/src/types/navigation';
+import { QUERY_KEYS } from '@/src/hooks/queries';
 import { repositories } from '@/src/services/repositories';
 import { useAuthStore } from '@/src/stores/authStore';
 import { useUiStore } from '@/src/stores/uiStore';
@@ -50,7 +52,10 @@ function getAuthErrorMessage(error: unknown, provider: AuthProviderId): string {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const setSession = useAuthStore((s) => s.setSession);
+  const queryClient = useQueryClient();
+  const beginSignIn = useAuthStore((s) => s.beginSignIn);
+  const completeSignIn = useAuthStore((s) => s.completeSignIn);
+  const cancelSignIn = useAuthStore((s) => s.cancelSignIn);
   const showToast = useUiStore((s) => s.showToast);
 
   const [submittingProvider, setSubmittingProvider] = useState<AuthProviderId | null>(null);
@@ -75,12 +80,18 @@ export function LoginPage() {
   async function handleProviderLogin(provider: AuthProviderId) {
     setSubmittingProvider(provider);
     setAuthError(null);
+    beginSignIn();
+    void import('@/src/pages/OnboardingPage');
+    void import('@/src/pages/LearningMapPage');
     try {
       const { session, user } = await repositories.auth.loginWithProvider(provider);
-      setSession(session);
+      const isOnboarded = Boolean(user.onboardingCompleted);
+      queryClient.setQueryData(QUERY_KEYS.profile, user);
+      completeSignIn(session, isOnboarded);
       showToast(`Bem-vindo, ${user.displayName.split(' ')[0]}!`, 'success', true);
-      navigate(user.onboardingCompleted ? ROUTES.map : ROUTES.onboarding, { replace: true });
+      navigate(isOnboarded ? ROUTES.map : ROUTES.onboarding, { replace: true });
     } catch (error) {
+      cancelSignIn();
       const msg = getAuthErrorMessage(error, provider);
       setAuthError(msg);
       showToast(msg, 'error');

@@ -168,13 +168,6 @@ export function LeaguesPage() {
 
       {/* Full Real Ranking List */}
       <section aria-label="Classificação completa" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="font-display text-xl font-semibold text-ink">Classificação</h2>
-          <span className="text-xs font-bold text-muted">
-            Ordenado por {sortBy === 'streak' ? 'dias de ofensiva' : 'XP total'}
-          </span>
-        </div>
-
         <div className="bg-surface rounded-3xl shadow-soft overflow-hidden divide-y divide-border-hairline">
           {entries.map((entry) => (
             <LeaderboardRow key={entry.userId} entry={entry} sortBy={sortBy} />

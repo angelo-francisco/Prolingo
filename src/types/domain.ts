@@ -19,6 +19,7 @@ export interface User {
   focusTrack: 'fundamentals' | 'logic_puzzles' | 'academic';
   notificationsEnabled: boolean;
   soundEnabled: boolean;
+  showPhotoInRanking: boolean;
 }
 
 export interface MasterySkill {
@@ -444,6 +445,7 @@ export interface UpdateProfilePayload {
   dailyXpGoal?: number;
   notificationsEnabled?: boolean;
   soundEnabled?: boolean;
+  showPhotoInRanking?: boolean;
 }
 
 export interface SubmitLessonResult {

@@ -8,6 +8,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -35,6 +36,12 @@ import {
 } from '@/src/engine/streakEngine';
 import { CoalescedTtlCache } from '@/src/lib/perf/readCache';
 import { buildRankedLeaderboard, type RawLeaderboardRow } from '@/src/lib/perf/leaderboardSort';
+import {
+  USERNAME_PATTERN,
+  UsernameTakenError,
+  buildUsernameCandidate,
+  sanitizeUsername,
+} from '@/src/lib/username';
 import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
@@ -123,6 +130,7 @@ interface StoredProfile {
   focusTrack: 'fundamentals' | 'logic_puzzles' | 'academic';
   notificationsEnabled: boolean;
   soundEnabled: boolean;
+  showPhotoInRanking?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -150,6 +158,7 @@ interface StoredLeaderboardEntry {
   username: string;
   avatarKey: AvatarKey;
   photoURL?: string;
+  showPhotoInRanking?: boolean;
   leagueId: LeagueDivisionId;
   weeklyXp: number;
   totalXp?: number;
@@ -176,19 +185,26 @@ function requireUid(): string {
   return user.uid;
 }
 
-function sanitizeUsername(raw: string): string {
-  const normalized = raw
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/^@+/, '')
-    .replace(/[^a-z0-9_]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (normalized.length >= 3) {
-    return normalized.slice(0, 30);
+const claimedUsernamesCache = new Set<string>();
+
+async function ensureUsernameClaimed(uid: string, username: string): Promise<void> {
+  const clean = sanitizeUsername(username);
+  const key = `${uid}:${clean}`;
+  if (claimedUsernamesCache.has(key)) return;
+  try {
+    const ref = doc(db, 'usernames', clean);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      await setDoc(ref, {
+        username: clean,
+        userId: uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    claimedUsernamesCache.add(key);
+  } catch {
+    // Non-fatal background reservation backfill for pre-existing profiles
   }
-  return `aluno_${normalized || 'pl'}`.slice(0, 30);
 }
 
 function safeDisplayName(raw: string | null | undefined, email: string | null | undefined): string {
@@ -289,6 +305,7 @@ function storedProfileToUser(data: StoredProfile): User {
     focusTrack: data.focusTrack,
     notificationsEnabled: data.notificationsEnabled,
     soundEnabled: data.soundEnabled,
+    showPhotoInRanking: Boolean(data.showPhotoInRanking),
   };
 }
 
@@ -554,6 +571,24 @@ async function readOrderedLeaderboardEntries(
   );
 }
 
+function resolveLeaderboardIdentity(entry: {
+  avatarKey: AvatarKey;
+  photoURL?: string;
+  showPhotoInRanking?: boolean;
+}): {
+  avatarKey: AvatarKey;
+  photoURL?: string;
+  showPhotoInRanking: boolean;
+} {
+  const showPhoto = entry.showPhotoInRanking === true;
+  const avatarKey: AvatarKey = !showPhoto && entry.avatarKey === 'google' ? 'owl' : entry.avatarKey;
+  return {
+    avatarKey,
+    ...(showPhoto && entry.photoURL ? { photoURL: entry.photoURL } : {}),
+    showPhotoInRanking: showPhoto,
+  };
+}
+
 async function syncLeaderboardEntry(
   profile: StoredProfile,
   leagueId: LeagueDivisionId,
@@ -562,19 +597,21 @@ async function syncLeaderboardEntry(
   streakDays = 0
 ): Promise<void> {
   const path = `leaderboard/${profile.userId}`;
+  const identity = resolveLeaderboardIdentity(profile);
   const payload: Record<string, unknown> = {
     userId: profile.userId,
     displayName: profile.displayName,
     username: profile.username,
-    avatarKey: profile.avatarKey,
+    avatarKey: identity.avatarKey,
+    showPhotoInRanking: identity.showPhotoInRanking,
     leagueId,
     weeklyXp: Math.max(0, Math.round(weeklyXp)),
     totalXp: Math.max(0, Math.round(totalXp)),
     streakDays: Math.max(0, Math.round(streakDays)),
     updatedAt: serverTimestamp(),
   };
-  if (profile.photoURL) {
-    payload.photoURL = profile.photoURL;
+  if (identity.photoURL) {
+    payload.photoURL = identity.photoURL;
   }
   try {
     await setDoc(doc(db, 'leaderboard', profile.userId), payload);
@@ -627,38 +664,80 @@ async function ensureUserDocuments(fbUser: FirebaseUser): Promise<User> {
   if (!profileSnap.exists()) {
     const displayName = safeDisplayName(fbUser.displayName, fbUser.email);
     const emailPrefix = fbUser.email?.split('@')[0] ?? fbUser.uid.slice(0, 8);
-    const username = sanitizeUsername(emailPrefix);
     const photoURL = safePhotoURL(fbUser.photoURL);
     const email = (fbUser.email ?? `${uid}@prolingo.local`).slice(0, 180);
 
-    profile = {
-      userId: uid,
-      displayName,
-      username,
-      email,
-      ...(photoURL ? { photoURL } : {}),
-      avatarKey: photoURL ? 'google' : 'owl',
-      joinedAt: new Date().toISOString().slice(0, 10),
-      onboardingCompleted: false,
-      dailyXpGoal: 50,
-      experienceLevel: 'beginner',
-      focusTrack: 'fundamentals',
-      notificationsEnabled: true,
-      soundEnabled: true,
-    };
+    // Reserve a unique username atomically alongside /users/{uid}.
+    // If the base handle is already taken, automatically suffix (_2, _3, ...).
+    let createdProfile: StoredProfile | null = null;
+    for (let attempt = 0; attempt <= 21; attempt += 1) {
+      const candidate = buildUsernameCandidate(emailPrefix, attempt, uid);
+      const usernameRef = doc(db, 'usernames', candidate);
 
-    const profileWritePayload: Record<string, unknown> = {
-      ...profile,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    };
+      let existingOwner: string | null = null;
+      try {
+        const resSnap = await getDoc(usernameRef);
+        if (resSnap.exists()) {
+          existingOwner = String((resSnap.data() as { userId?: string }).userId ?? '');
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `usernames/${candidate}`);
+      }
 
-    // CRITICAL: Create /users/{uid} FIRST because progress/summary rules check exists(/users/{uid}).
-    try {
-      await setDoc(profileRef, profileWritePayload);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+      if (existingOwner && existingOwner !== uid) {
+        continue;
+      }
+
+      const candidateProfile: StoredProfile = {
+        userId: uid,
+        displayName,
+        username: candidate,
+        email,
+        ...(photoURL ? { photoURL } : {}),
+        avatarKey: photoURL ? 'google' : 'owl',
+        joinedAt: new Date().toISOString().slice(0, 10),
+        onboardingCompleted: false,
+        dailyXpGoal: 50,
+        experienceLevel: 'beginner',
+        focusTrack: 'fundamentals',
+        notificationsEnabled: true,
+        soundEnabled: true,
+        showPhotoInRanking: false,
+      };
+
+      const batch = writeBatch(db);
+      if (existingOwner !== uid) {
+        batch.set(usernameRef, {
+          username: candidate,
+          userId: uid,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      batch.set(profileRef, {
+        ...candidateProfile,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      try {
+        await batch.commit();
+        claimedUsernamesCache.add(`${uid}:${candidate}`);
+        createdProfile = candidateProfile;
+        break;
+      } catch (error) {
+        const code = (error as { code?: string })?.code ?? '';
+        if (code === 'permission-denied' && attempt < 21) {
+          continue;
+        }
+        handleFirestoreError(error, OperationType.CREATE, `users/${uid}`);
+      }
     }
+
+    if (!createdProfile) {
+      throw new Error('Não foi possível reservar um nome de utilizador único.');
+    }
+
+    profile = createdProfile;
 
     const initialProgress = createInitialProgress(uid);
     try {
@@ -675,6 +754,7 @@ async function ensureUserDocuments(fbUser: FirebaseUser): Promise<User> {
     await addActivity(uid, 'level', 'Conta criada com Google! Bem-vindo ao Prolingo.');
   } else {
     profile = profileSnap.data() as StoredProfile;
+    void ensureUsernameClaimed(uid, profile.username);
     // Ensure progress/summary exists if account was partially initialized earlier
     await readProgress(uid);
   }
@@ -733,6 +813,7 @@ export function createFirebaseRepositories(): AppRepositories {
       async getProfile() {
         const uid = requireUid();
         const profile = await readProfile(uid);
+        void ensureUsernameClaimed(uid, profile.username);
         return storedProfileToUser(profile);
       },
 
@@ -768,6 +849,34 @@ export function createFirebaseRepositories(): AppRepositories {
           createdAt: d.createdIso,
           timestampLabel: formatRelativePt(d.createdIso),
         }));
+      },
+
+      async checkUsernameAvailability(username: string) {
+        const uid = requireUid();
+        const clean = username.trim().toLowerCase().replace(/^@+/, '');
+        if (!USERNAME_PATTERN.test(clean)) {
+          return { username: clean, available: false, isCurrent: false, reason: 'invalid' as const };
+        }
+        const existing = await readProfile(uid);
+        if (clean === sanitizeUsername(existing.username)) {
+          return { username: clean, available: true, isCurrent: true };
+        }
+        const [resSnap, lbEntries] = await Promise.all([
+          getDoc(doc(db, 'usernames', clean)),
+          readOrderedLeaderboardEntries('xp'),
+        ]);
+        const reservedByOther =
+          resSnap.exists() &&
+          String((resSnap.data() as { userId?: string }).userId ?? '') !== uid;
+        const takenInLb = lbEntries.some(
+          (entry) =>
+            entry.userId !== uid &&
+            sanitizeUsername(entry.username ?? '') === clean
+        );
+        if (reservedByOther || takenInLb) {
+          return { username: clean, available: false, isCurrent: false, reason: 'taken' as const };
+        }
+        return { username: clean, available: true, isCurrent: false };
       },
 
       async updateProfile(payload: UpdateProfilePayload) {
@@ -819,23 +928,91 @@ export function createFirebaseRepositories(): AppRepositories {
           updates.soundEnabled = payload.soundEnabled;
           merged.soundEnabled = payload.soundEnabled;
         }
+        if (payload.showPhotoInRanking !== undefined) {
+          updates.showPhotoInRanking = payload.showPhotoInRanking;
+          merged.showPhotoInRanking = payload.showPhotoInRanking;
+        }
 
         if (Object.keys(updates).length <= 1) {
           throw new Error('Nenhum campo válido para atualizar.');
         }
 
         const path = `users/${uid}`;
-        try {
-          await updateDoc(doc(db, 'users', uid), updates);
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, path);
+        const isChangingUsername =
+          merged.username !== existing.username && payload.username !== undefined;
+
+        if (isChangingUsername) {
+          const nextUsername = merged.username;
+          const oldUsername = sanitizeUsername(existing.username);
+          const lbEntries = await readOrderedLeaderboardEntries('xp');
+          const takenInLb = lbEntries.some(
+            (entry) =>
+              entry.userId !== uid &&
+              sanitizeUsername(entry.username ?? '') === nextUsername
+          );
+          if (takenInLb) {
+            throw new UsernameTakenError();
+          }
+          try {
+            await runTransaction(db, async (tx) => {
+              const nextRef = doc(db, 'usernames', nextUsername);
+              const oldRef = doc(db, 'usernames', oldUsername);
+              const userRef = doc(db, 'users', uid);
+
+              const [nextSnap, oldSnap] = await Promise.all([
+                tx.get(nextRef),
+                oldUsername !== nextUsername ? tx.get(oldRef) : Promise.resolve(null),
+              ]);
+
+              if (nextSnap.exists()) {
+                const owner = String((nextSnap.data() as { userId?: string }).userId ?? '');
+                if (owner && owner !== uid) {
+                  throw new UsernameTakenError();
+                }
+              } else {
+                tx.set(nextRef, {
+                  username: nextUsername,
+                  userId: uid,
+                  updatedAt: serverTimestamp(),
+                });
+              }
+
+              if (
+                oldSnap &&
+                oldSnap.exists() &&
+                String((oldSnap.data() as { userId?: string }).userId ?? '') === uid
+              ) {
+                tx.delete(oldRef);
+              }
+
+              tx.update(userRef, updates);
+            });
+            claimedUsernamesCache.delete(`${uid}:${oldUsername}`);
+            claimedUsernamesCache.add(`${uid}:${nextUsername}`);
+          } catch (error) {
+            if (error instanceof UsernameTakenError) {
+              throw error;
+            }
+            const code = (error as { code?: string })?.code ?? '';
+            if (code === 'permission-denied') {
+              throw new UsernameTakenError();
+            }
+            handleFirestoreError(error, OperationType.UPDATE, path);
+          }
+        } else {
+          try {
+            await updateDoc(doc(db, 'users', uid), updates);
+          } catch (error) {
+            handleFirestoreError(error, OperationType.UPDATE, path);
+          }
         }
 
         if (
           payload.displayName !== undefined ||
           payload.username !== undefined ||
           payload.avatarKey !== undefined ||
-          payload.photoURL !== undefined
+          payload.photoURL !== undefined ||
+          payload.showPhotoInRanking !== undefined
         ) {
           await syncLeaderboardEntry(
             merged,
@@ -1028,18 +1205,20 @@ export function createFirebaseRepositories(): AppRepositories {
           updatedAt: serverTimestamp(),
         });
 
+        const lbIdentity = resolveLeaderboardIdentity(profile);
         const lbPayload: Record<string, unknown> = {
           userId: profile.userId,
           displayName: profile.displayName,
           username: profile.username,
-          avatarKey: profile.avatarKey,
+          avatarKey: lbIdentity.avatarKey,
+          showPhotoInRanking: lbIdentity.showPhotoInRanking,
           leagueId: nextProgress.leagueId,
           weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
           totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
           streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
           updatedAt: serverTimestamp(),
         };
-        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        if (lbIdentity.photoURL) lbPayload.photoURL = lbIdentity.photoURL;
         batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
 
         // Missions (skip claimed; write only changed docs)
@@ -1236,18 +1415,20 @@ export function createFirebaseRepositories(): AppRepositories {
           ...nextProgress,
           updatedAt: serverTimestamp(),
         });
+        const lbIdentity = resolveLeaderboardIdentity(profile);
         const lbPayload: Record<string, unknown> = {
           userId: profile.userId,
           displayName: profile.displayName,
           username: profile.username,
-          avatarKey: profile.avatarKey,
+          avatarKey: lbIdentity.avatarKey,
+          showPhotoInRanking: lbIdentity.showPhotoInRanking,
           leagueId: nextProgress.leagueId,
           weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
           totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
           streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
           updatedAt: serverTimestamp(),
         };
-        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        if (lbIdentity.photoURL) lbPayload.photoURL = lbIdentity.photoURL;
         batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
         const bonusActId = generateActivityId();
         batch.set(doc(db, 'users', uid, 'activities', bonusActId), {
@@ -1431,18 +1612,20 @@ export function createFirebaseRepositories(): AppRepositories {
           ...nextProgress,
           updatedAt: serverTimestamp(),
         });
+        const lbIdentity = resolveLeaderboardIdentity(profile);
         const lbPayload: Record<string, unknown> = {
           userId: profile.userId,
           displayName: profile.displayName,
           username: profile.username,
-          avatarKey: profile.avatarKey,
+          avatarKey: lbIdentity.avatarKey,
+          showPhotoInRanking: lbIdentity.showPhotoInRanking,
           leagueId: nextProgress.leagueId,
           weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
           totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
           streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
           updatedAt: serverTimestamp(),
         };
-        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        if (lbIdentity.photoURL) lbPayload.photoURL = lbIdentity.photoURL;
         batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
 
         const missionActId = generateActivityId();
@@ -1538,6 +1721,7 @@ export function createFirebaseRepositories(): AppRepositories {
         ]);
 
         const existingMine = realEntries.find((e) => e.userId === uid);
+        const expectedMine = resolveLeaderboardIdentity(profile);
         const needsSync =
           !existingMine ||
           existingMine.totalXp !== progress.totalXp ||
@@ -1545,8 +1729,9 @@ export function createFirebaseRepositories(): AppRepositories {
           existingMine.weeklyXp !== progress.weeklyXp ||
           existingMine.displayName !== profile.displayName ||
           existingMine.username !== profile.username ||
-          existingMine.avatarKey !== profile.avatarKey ||
-          (existingMine.photoURL ?? '') !== (profile.photoURL ?? '');
+          existingMine.avatarKey !== expectedMine.avatarKey ||
+          Boolean(existingMine.showPhotoInRanking) !== expectedMine.showPhotoInRanking ||
+          (existingMine.photoURL ?? '') !== (expectedMine.photoURL ?? '');
 
         if (needsSync) {
           await syncLeaderboardEntry(
@@ -1565,6 +1750,7 @@ export function createFirebaseRepositories(): AppRepositories {
           username: entry.username,
           avatarKey: entry.avatarKey,
           ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+          showPhotoInRanking: Boolean(entry.showPhotoInRanking),
           weeklyXp: entry.weeklyXp,
           totalXp: entry.totalXp,
           streakDays: entry.streakDays,
@@ -1575,8 +1761,9 @@ export function createFirebaseRepositories(): AppRepositories {
           userId: uid,
           displayName: profile.displayName,
           username: profile.username,
-          avatarKey: profile.avatarKey,
-          ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+          avatarKey: expectedMine.avatarKey,
+          ...(expectedMine.photoURL ? { photoURL: expectedMine.photoURL } : {}),
+          showPhotoInRanking: expectedMine.showPhotoInRanking,
           weeklyXp: progress.weeklyXp,
           totalXp: progress.totalXp,
           streakDays: progress.streakDays,
@@ -1597,14 +1784,15 @@ export function createFirebaseRepositories(): AppRepositories {
         const _league = getLeagueById(leagueId);
         void _league;
         const competition = getCompetitionWindow();
+        const myIdentity = resolveLeaderboardIdentity(profile);
 
         if (previewEmptyGroup) {
           const solo: CompetitionParticipant = {
             userId: uid,
             displayName: profile.displayName,
             username: `@${profile.username}`,
-            avatarKey: profile.avatarKey,
-            ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+            avatarKey: myIdentity.avatarKey,
+            ...(myIdentity.photoURL ? { photoURL: myIdentity.photoURL } : {}),
             weeklyXp: progress.weeklyXp,
             position: 1,
             previousPosition: 1,
@@ -1629,12 +1817,13 @@ export function createFirebaseRepositories(): AppRepositories {
         const participantMap = new Map<string, CompetitionParticipant>();
 
         for (const entry of realEntries) {
+          const identity = resolveLeaderboardIdentity(entry);
           participantMap.set(entry.userId, {
             userId: entry.userId,
             displayName: entry.displayName,
             username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
-            avatarKey: entry.avatarKey,
-            ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+            avatarKey: identity.avatarKey,
+            ...(identity.photoURL ? { photoURL: identity.photoURL } : {}),
             weeklyXp: entry.totalXp ?? entry.weeklyXp ?? 0,
             position: 1,
             previousPosition: 0,
@@ -1651,8 +1840,8 @@ export function createFirebaseRepositories(): AppRepositories {
             userId: uid,
             displayName: profile.displayName,
             username: profile.username.startsWith('@') ? profile.username : `@${profile.username}`,
-            avatarKey: profile.avatarKey,
-            ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+            avatarKey: myIdentity.avatarKey,
+            ...(myIdentity.photoURL ? { photoURL: myIdentity.photoURL } : {}),
             weeklyXp: progress.totalXp,
             position: 1,
             previousPosition: 0,
@@ -1715,18 +1904,20 @@ export function createFirebaseRepositories(): AppRepositories {
           updatedAt: serverTimestamp(),
         });
 
+        const lbIdentity = resolveLeaderboardIdentity(profile);
         const lbPayload: Record<string, unknown> = {
           userId: profile.userId,
           displayName: profile.displayName,
           username: profile.username,
-          avatarKey: profile.avatarKey,
+          avatarKey: lbIdentity.avatarKey,
+          showPhotoInRanking: lbIdentity.showPhotoInRanking,
           leagueId: resolution.nextLeagueId,
           weeklyXp: 0,
           totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
           streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
           updatedAt: serverTimestamp(),
         };
-        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        if (lbIdentity.photoURL) lbPayload.photoURL = lbIdentity.photoURL;
         batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
 
         const nextLeague = getLeagueById(resolution.nextLeagueId);

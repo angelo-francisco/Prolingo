@@ -77,14 +77,6 @@ export function AchievementsPage() {
   return (
     <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 pt-6 pb-20 flex flex-col gap-6">
       <header className="flex flex-col gap-4">
-        <Link
-          to={ROUTES.profile}
-          className="inline-flex items-center gap-1.5 text-xs font-extrabold text-muted hover:text-ink self-start"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Voltar ao perfil
-        </Link>
-
         <div className="flex items-end justify-between gap-4">
           <div>
             <h1 className="font-display text-3xl font-bold text-ink">Conquistas</h1>

@@ -7,13 +7,10 @@ import { ProgressBar } from '@/src/components/ui/ProgressBar';
 import { ROUTES } from '@/src/types/navigation';
 import { useCompleteOnboardingMutation } from '@/src/hooks/queries';
 import { onboardingSchema } from '@/src/validation/schemas';
+import { useAuthStore } from '@/src/stores/authStore';
 import { useUiStore } from '@/src/stores/uiStore';
 
-const DAILY_GOALS = [
-  { xp: 30, label: 'Casual', detail: '5 min por dia' },
-  { xp: 50, label: 'Regular', detail: '10 min por dia' },
-  { xp: 100, label: 'Intenso', detail: '20 min por dia' },
-];
+const DEFAULT_DAILY_XP_GOAL = 50;
 
 const EXPERIENCE_LEVELS = [
   { value: 'beginner' as const, label: 'Estou a começar', detail: 'Nunca escrevi Prolog antes' },
@@ -33,17 +30,33 @@ export function OnboardingPage() {
   const completeMutation = useCompleteOnboardingMutation();
 
   const [step, setStep] = useState(1);
-  const [dailyXpGoal, setDailyXpGoal] = useState(50);
   const [experienceLevel, setExperienceLevel] = useState<'beginner' | 'intermediate' | 'advanced'>('beginner');
   const [focusTrack, setFocusTrack] = useState<'fundamentals' | 'logic_puzzles' | 'academic'>('fundamentals');
 
   async function handleFinish() {
-    const parsed = onboardingSchema.safeParse({ dailyXpGoal, experienceLevel, focusTrack });
+    const parsed = onboardingSchema.safeParse({
+      dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
+      experienceLevel,
+      focusTrack,
+    });
     if (!parsed.success) return;
 
     await completeMutation.mutateAsync(parsed.data);
     showToast('Tudo pronto! Boa aventura em Prolog.', 'success', true);
-    navigate(ROUTES.map);
+    navigate(ROUTES.map, { replace: true });
+  }
+
+  async function handleSkip() {
+    try {
+      await completeMutation.mutateAsync({
+        dailyXpGoal: DEFAULT_DAILY_XP_GOAL,
+        experienceLevel,
+        focusTrack,
+      });
+    } catch {
+      useAuthStore.getState().setOnboardingCompletedHint(true);
+    }
+    navigate(ROUTES.map, { replace: true });
   }
 
   return (
@@ -54,58 +67,23 @@ export function OnboardingPage() {
             <div className="flex items-center gap-3">
               <OwlMascot size="sm" />
               <span className="font-display text-lg font-semibold text-ink">
-                Passo {step} de 3
+                Passo {step} de 2
               </span>
             </div>
             <button
               type="button"
-              onClick={() => navigate(ROUTES.map)}
-              className="text-xs font-bold text-muted hover:text-ink"
+              disabled={completeMutation.isPending}
+              onClick={() => void handleSkip()}
+              className="text-xs font-bold text-muted hover:text-ink disabled:opacity-50"
             >
               Saltar
             </button>
           </div>
-          <ProgressBar value={step} max={3} ariaLabel="Progresso da configuração inicial" />
+          <ProgressBar value={step} max={2} ariaLabel="Progresso da configuração inicial" />
         </div>
 
         <div className="bg-surface rounded-3xl shadow-soft p-7 flex flex-col gap-6">
           {step === 1 && (
-            <>
-              <div className="space-y-1">
-                <h1 className="font-display text-2xl font-semibold text-ink">
-                  Qual é a tua meta diária?
-                </h1>
-                <p className="text-sm text-muted">
-                  Pequenas sessões consistentes constroem resultados duradouros.
-                </p>
-              </div>
-              <div className="flex flex-col gap-3">
-                {DAILY_GOALS.map((item) => {
-                  const selected = dailyXpGoal === item.xp;
-                  return (
-                    <button
-                      key={item.xp}
-                      type="button"
-                      onClick={() => setDailyXpGoal(item.xp)}
-                      className={`w-full rounded-2xl p-4 flex items-center justify-between text-left transition-all ${
-                        selected
-                          ? 'bg-primary-soft text-primary-soft-ink ring-2 ring-primary'
-                          : 'bg-surface-subtle text-ink hover:bg-border-hairline/60'
-                      }`}
-                    >
-                      <div>
-                        <p className="font-bold text-sm">{item.label}</p>
-                        <p className="text-xs text-muted">{item.detail}</p>
-                      </div>
-                      <span className="text-sm font-extrabold tabular-nums">{item.xp} XP</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {step === 2 && (
             <>
               <div className="space-y-1">
                 <h1 className="font-display text-2xl font-semibold text-ink">
@@ -141,14 +119,14 @@ export function OnboardingPage() {
             </>
           )}
 
-          {step === 3 && (
+          {step === 2 && (
             <>
               <div className="space-y-1">
                 <h1 className="font-display text-2xl font-semibold text-ink">
                   O que queres priorizar primeiro?
                 </h1>
                 <p className="text-sm text-muted">
-                  Podes alterar esta preferência quando quiseres nas Definições.
+                  Podes explorar todos os módulos no teu ritmo.
                 </p>
               </div>
               <div className="flex flex-col gap-3">
@@ -185,7 +163,7 @@ export function OnboardingPage() {
             ) : (
               <span />
             )}
-            {step < 3 ? (
+            {step < 2 ? (
               <Button variant="primary" size="md" onClick={() => setStep((s) => s + 1)}>
                 Continuar
                 <ArrowRight className="w-4 h-4" />

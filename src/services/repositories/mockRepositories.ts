@@ -1,5 +1,10 @@
 import type { AppRepositories } from './interfaces';
 import {
+  USERNAME_PATTERN,
+  UsernameTakenError,
+  sanitizeUsername,
+} from '@/src/lib/username';
+import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
   MISSION_DEFINITIONS,
@@ -276,9 +281,41 @@ export function createMockRepositories(): AppRepositories {
         return loadState().activities;
       },
 
+      async checkUsernameAvailability(username: string) {
+        await delay(80);
+        const clean = username.trim().toLowerCase().replace(/^@+/, '');
+        if (!USERNAME_PATTERN.test(clean)) {
+          return { username: clean, available: false, isCurrent: false, reason: 'invalid' as const };
+        }
+        const state = loadState();
+        if (clean === sanitizeUsername(state.user.username)) {
+          return { username: clean, available: true, isCurrent: true };
+        }
+        const taken = state.groupParticipants.some(
+          (p) =>
+            p.userId !== state.user.id &&
+            sanitizeUsername(p.username ?? '') === clean
+        );
+        return taken
+          ? { username: clean, available: false, isCurrent: false, reason: 'taken' as const }
+          : { username: clean, available: true, isCurrent: false };
+      },
+
       async updateProfile(payload) {
         await delay(160);
         const state = loadState();
+        if (payload.username !== undefined) {
+          const clean = sanitizeUsername(payload.username);
+          const taken = state.groupParticipants.some(
+            (p) =>
+              p.userId !== state.user.id &&
+              sanitizeUsername(p.username ?? '') === clean
+          );
+          if (taken) {
+            throw new UsernameTakenError();
+          }
+          payload = { ...payload, username: clean };
+        }
         state.user = {
           ...state.user,
           ...payload,

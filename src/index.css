@@ -293,6 +293,110 @@
   }
 }
 
+@keyframes dropdownUpIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdownUpOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+@keyframes dropdownDownIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropdownDownOut {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+}
+
+@keyframes popOut {
+  0% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+}
+
+@keyframes backdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes backdropOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes fadeUp {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes drawerDown {
+  0% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
 .editor-dark {
   background-color: #0f172a;
   color: #e2e8f0;
@@ -359,6 +463,46 @@
 
 .animate-chip-pop {
   animation: chipPop 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-dropdown-up-in {
+  animation: dropdownUpIn 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-dropdown-up-out {
+  animation: dropdownUpOut 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-dropdown-down-in {
+  animation: dropdownDownIn 190ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-dropdown-down-out {
+  animation: dropdownDownOut 160ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-pop-out {
+  animation: popOut 170ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 180ms ease-out forwards;
+}
+
+.animate-backdrop-out {
+  animation: backdropOut 160ms ease-in forwards;
+}
+
+.animate-fade-up {
+  animation: fadeUp 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-out {
+  animation: fadeOut 150ms ease-in forwards;
+}
+
+.animate-drawer-down {
+  animation: drawerDown 240ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 
 .confetti-piece {
@@ -1057,10 +1201,92 @@
   }
 }
 
+@keyframes irisContractLesson {
+  0% {
+    transform: scale(1.75) rotate(0deg);
+  }
+  72% {
+    transform: scale(0.32) rotate(12deg);
+  }
+  100% {
+    transform: scale(0) rotate(20deg);
+  }
+}
+
+@keyframes irisExpand {
+  0% {
+    transform: scale(0) rotate(-14deg);
+  }
+  65% {
+    transform: scale(1.05) rotate(-4deg);
+  }
+  100% {
+    transform: scale(1.85) rotate(0deg);
+  }
+}
+
+@keyframes irisRimFade {
+  0% {
+    opacity: 0.95;
+  }
+  70% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lessonEmerge {
+  0% {
+    opacity: 0;
+    transform: scale(0.955) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes veilBadgeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .animate-iris-contract {
   transform-box: view-box;
   transform-origin: 500px 500px;
   animation: irisContract 960ms cubic-bezier(0.34, 0.08, 0.24, 1) forwards;
+}
+
+.animate-iris-contract-lesson {
+  transform-box: view-box;
+  transform-origin: 500px 500px;
+  animation: irisContractLesson 560ms cubic-bezier(0.45, 0, 0.25, 1) forwards;
+}
+
+.animate-iris-expand {
+  transform-box: view-box;
+  transform-origin: 500px 500px;
+  animation: irisExpand 540ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-iris-rim-fade {
+  animation: irisRimFade 540ms ease-out forwards;
+}
+
+.animate-lesson-emerge {
+  animation: lessonEmerge 500ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-veil-badge-in {
+  animation: veilBadgeIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .animate-owl-grow {
@@ -1077,7 +1303,22 @@
   .animate-celebrate-pop,
   .animate-xp-pulse,
   .animate-chip-pop,
+  .animate-dropdown-up-in,
+  .animate-dropdown-up-out,
+  .animate-dropdown-down-in,
+  .animate-dropdown-down-out,
+  .animate-pop-out,
+  .animate-backdrop-in,
+  .animate-backdrop-out,
+  .animate-fade-up,
+  .animate-fade-out,
+  .animate-drawer-down,
   .animate-iris-contract,
+  .animate-iris-contract-lesson,
+  .animate-iris-expand,
+  .animate-iris-rim-fade,
+  .animate-lesson-emerge,
+  .animate-veil-badge-in,
   .animate-owl-grow,
   .progress-bar-gloss,
   .confetti-piece,

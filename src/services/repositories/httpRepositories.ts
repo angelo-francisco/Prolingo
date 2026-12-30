@@ -1,4 +1,4 @@
-import type { AppRepositories } from './interfaces';
+import type { AppRepositories, UsernameAvailabilityResult } from './interfaces';
 import { createApiClient } from '@/src/services/apiClient';
 import type {
   Achievement,
@@ -41,6 +41,10 @@ export function createHttpRepositories(): AppRepositories {
       getProfile: () => api.get<User>('/users/me/'),
       getStats: () => api.get<UserStats>('/users/me/stats/'),
       getRecentActivity: () => api.get<ActivityItem[]>('/users/me/activity/'),
+      checkUsernameAvailability: (username: string) =>
+        api.get<UsernameAvailabilityResult>(
+          `/users/username-availability/?username=${encodeURIComponent(username)}`
+        ),
       updateProfile: (payload) => api.patch<User>('/users/me/', payload),
       completeOnboarding: (preferences) => api.post<User>('/users/me/onboarding/', preferences),
       resetDemoData: async () => undefined,

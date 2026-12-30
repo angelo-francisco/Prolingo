@@ -60,6 +60,9 @@
         "soundEnabled": {
           "type": "boolean"
         },
+        "showPhotoInRanking": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -309,6 +312,9 @@
           "maxLength": 600,
           "pattern": "^https://.*"
         },
+        "showPhotoInRanking": {
+          "type": "boolean"
+        },
         "leagueId": {
           "type": "string",
           "enum": ["bronze", "prata", "ouro", "platina", "esmeralda", "diamante", "mestre", "lenda"]
@@ -336,6 +342,241 @@
         "weeklyXp",
         "updatedAt"
       ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-provisioned administrator role marker preventing self-escalation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "role", "createdAt", "updatedAt"]
+    },
+    "AdminSecurityConfig": {
+      "title": "AdminSecurityConfig",
+      "description": "Admin two-factor configuration storing encrypted TOTP authenticator payload and WebAuthn fingerprint/passkey public keys.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 180
+        },
+        "totpMode": {
+          "type": "string",
+          "enum": ["none", "firebase_mfa", "server_totp"]
+        },
+        "totpCipher": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "totpIv": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "totpTag": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "totpEnrolledAt": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "webauthnCredentials": {
+          "type": "array",
+          "description": "Up to 5 registered WebAuthn platform biometric public keys (credentialId, publicKeySpki, alg, counter, label, createdAt)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "email", "totpMode", "updatedAt"]
+    },
+    "CourseStructure": {
+      "title": "CourseStructure",
+      "description": "Course hierarchy metadata defining chapters, units, and ordered lesson placement on the Learning Map.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "chapters": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "slug", "title", "description", "chapters", "updatedBy", "updatedAt"]
+    },
+    "CourseLesson": {
+      "title": "CourseLesson",
+      "description": "Individual Prolog lesson with map positioning, XP metadata, learning objectives, and interactive exercise steps.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "courseId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "unitId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "chapterId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "order": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "shortLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "codePreview": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "xpReward": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["lesson", "special", "boss"]
+        },
+        "estimatedMinutes": {
+          "type": "integer"
+        },
+        "offset": {
+          "type": "string",
+          "enum": ["left", "center", "right"]
+        },
+        "learningObjectives": {
+          "type": "array"
+        },
+        "questions": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "courseId",
+        "unitId",
+        "chapterId",
+        "order",
+        "title",
+        "shortLabel",
+        "description",
+        "codePreview",
+        "xpReward",
+        "kind",
+        "estimatedMinutes",
+        "offset",
+        "questions",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "UsernameReservation": {
+      "title": "UsernameReservation",
+      "description": "Atomic unique username registry mapping a normalized username to its owning Firebase userId (zero PII).",
+      "type": "object",
+      "properties": {
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 30,
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["username", "userId", "updatedAt"]
     }
   },
   "firestore": {
@@ -362,6 +603,26 @@
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
       "description": "Non-PII global ranking entries sorted by totalXp or streakDays."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Immutable admin role registry readable only by the matching authenticated user."
+    },
+    "/admin_security/{userId}": {
+      "schema": { "$ref": "#/entities/AdminSecurityConfig" },
+      "description": "Admin-only encrypted TOTP authenticator vault and bound phone verification record."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseStructure" },
+      "description": "Published course map structure (chapters, units, lesson IDs) readable by verified users and editable only by admins."
+    },
+    "/course_lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/CourseLesson" },
+      "description": "Full lesson definitions and interactive questions readable by verified users and editable only by admins."
+    },
+    "/usernames/{username}": {
+      "schema": { "$ref": "#/entities/UsernameReservation" },
+      "description": "Unique username reservation documents preventing duplicate handles across accounts."
     }
   }
 }

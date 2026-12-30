@@ -16,6 +16,11 @@ service cloud.firestore {
     function isSignedIn() { return request.auth != null; }
     function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
     function isOwner(userId) { return isVerified() && request.auth.uid == userId; }
+    function isAdmin() {
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email == 'ics20080729@gmail.com';
+    }
 
     function isValidLeagueId(leagueId) {
       return leagueId in ['bronze', 'prata', 'ouro', 'platina', 'esmeralda', 'diamante', 'mestre', 'lenda'];
@@ -42,7 +47,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId', 'displayName', 'username', 'email', 'photoURL', 'avatarKey', 'joinedAt',
           'onboardingCompleted', 'dailyXpGoal', 'experienceLevel', 'focusTrack',
-          'notificationsEnabled', 'soundEnabled', 'createdAt', 'updatedAt'
+          'notificationsEnabled', 'soundEnabled', 'showPhotoInRanking', 'createdAt', 'updatedAt'
         ])
         && data.userId == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
@@ -57,6 +62,7 @@ service cloud.firestore {
         && data.focusTrack in ['fundamentals', 'logic_puzzles', 'academic']
         && data.notificationsEnabled is bool
         && data.soundEnabled is bool
+        && (!('showPhotoInRanking' in data) || data.showPhotoInRanking is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -89,9 +95,9 @@ service cloud.firestore {
         && data.maxHearts is int && data.maxHearts >= 1 && data.maxHearts <= 10
         && data.questionsCorrectTotal is int && data.questionsCorrectTotal >= 0 && data.questionsCorrectTotal <= 100000
         && data.sessionXp is int && data.sessionXp >= 0 && data.sessionXp <= 100000
-        && data.completedLessonIds is list && data.completedLessonIds.size() <= 50
+        && data.completedLessonIds is list && data.completedLessonIds.size() <= 200
         && (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string)
-        && data.claimedBonusIds is list && data.claimedBonusIds.size() <= 20
+        && data.claimedBonusIds is list && data.claimedBonusIds.size() <= 50
         && (data.claimedBonusIds.size() == 0 || data.claimedBonusIds[0] is string)
         && data.weekDaysCompleted is list && data.weekDaysCompleted.size() == 7
         && data.weekDaysCompleted[0] is bool
@@ -137,16 +143,106 @@ service cloud.firestore {
 
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['userId', 'displayName', 'username', 'avatarKey', 'leagueId', 'weeklyXp', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'displayName', 'username', 'avatarKey', 'photoURL', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'username', 'avatarKey', 'photoURL', 'showPhotoInRanking', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'])
         && data.userId == userId
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
         && data.username is string && data.username.size() >= 3 && data.username.size() <= 30 && data.username.matches('^[a-z0-9_]+$')
         && isValidAvatarKey(data.avatarKey)
         && isValidOptionalPhoto(data)
+        && (!('showPhotoInRanking' in data) || data.showPhotoInRanking is bool)
         && isValidLeagueId(data.leagueId)
         && data.weeklyXp is int && data.weeklyXp >= 0 && data.weeklyXp <= 1000000
         && (!('totalXp' in data) || (data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 10000000))
         && (!('streakDays' in data) || (data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 10000))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUsername(username) {
+      return username is string
+        && username.size() >= 3
+        && username.size() <= 30
+        && username.matches('^[a-z0-9_]+$');
+    }
+
+    function isValidUsernameReservation(data, username) {
+      return data.keys().hasAll(['username', 'userId', 'updatedAt'])
+        && data.keys().hasOnly(['username', 'userId', 'updatedAt'])
+        && data.username == username
+        && data.userId == request.auth.uid
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminSecurityConfig(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'totpMode', 'updatedAt'])
+        && data.keys().hasOnly([
+          'userId', 'email', 'totpMode',
+          'totpCipher', 'totpIv', 'totpTag', 'totpEnrolledAt',
+          'webauthnCredentials', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 180
+        && data.email == 'ics20080729@gmail.com'
+        && data.totpMode in ['none', 'firebase_mfa', 'server_totp']
+        && (!('totpCipher' in data) || (data.totpCipher is string && data.totpCipher.size() <= 256))
+        && (!('totpIv' in data) || (data.totpIv is string && data.totpIv.size() <= 64))
+        && (!('totpTag' in data) || (data.totpTag is string && data.totpTag.size() <= 64))
+        && (!('totpEnrolledAt' in data) || (data.totpEnrolledAt is string && data.totpEnrolledAt.size() <= 40))
+        && (!('webauthnCredentials' in data) || (
+          data.webauthnCredentials is list
+          && data.webauthnCredentials.size() <= 5
+          && (data.webauthnCredentials.size() == 0 || data.webauthnCredentials[0] is map)
+        ))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseStructure(data, courseId) {
+      return data.keys().hasAll(['id', 'slug', 'title', 'description', 'chapters', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'slug', 'title', 'description', 'chapters', 'updatedBy', 'updatedAt'])
+        && data.id == courseId
+        && data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 500
+        && data.chapters is list && data.chapters.size() <= 30
+        && (data.chapters.size() == 0 || data.chapters[0] is map)
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourseLesson(data, lessonId) {
+      return data.keys().hasAll([
+          'id', 'courseId', 'unitId', 'chapterId', 'order', 'title', 'shortLabel',
+          'description', 'codePreview', 'xpReward', 'kind', 'estimatedMinutes',
+          'offset', 'questions', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'courseId', 'unitId', 'chapterId', 'order', 'title', 'shortLabel',
+          'description', 'codePreview', 'xpReward', 'kind', 'estimatedMinutes',
+          'offset', 'learningObjectives', 'questions', 'updatedBy', 'updatedAt'
+        ])
+        && data.id == lessonId
+        && isValidId(data.courseId)
+        && isValidId(data.unitId)
+        && isValidId(data.chapterId)
+        && data.order is int && data.order >= 1 && data.order <= 500
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.shortLabel is string && data.shortLabel.size() >= 1 && data.shortLabel.size() <= 60
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
+        && data.codePreview is string && data.codePreview.size() <= 2000
+        && data.xpReward is int && data.xpReward >= 0 && data.xpReward <= 1000
+        && data.kind in ['lesson', 'special', 'boss']
+        && data.estimatedMinutes is int && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 180
+        && data.offset in ['left', 'center', 'right']
+        && (!('learningObjectives' in data) || (
+          data.learningObjectives is list
+          && data.learningObjectives.size() <= 12
+          && (data.learningObjectives.size() == 0 || data.learningObjectives[0] is string)
+        ))
+        && data.questions is list && data.questions.size() <= 60
+        && (data.questions.size() == 0 || data.questions[0] is map)
+        && data.updatedBy == request.auth.uid
+        && data.updatedBy is string && data.updatedBy.size() <= 128
         && data.updatedAt is timestamp;
     }
 
@@ -158,6 +254,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidUserProfile(incoming(), userId)
         && (!('email' in request.auth.token) || incoming().email == request.auth.token.email)
+        && getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.userId == userId
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
@@ -167,9 +264,13 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
+          incoming().username == existing().username
+          || getAfter(/databases/$(database)/documents/usernames/$(incoming().username)).data.userId == userId
+        )
+        && (
           incoming().diff(existing()).affectedKeys().hasOnly([
             'displayName', 'username', 'avatarKey', 'photoURL', 'dailyXpGoal',
-            'notificationsEnabled', 'soundEnabled', 'updatedAt'
+            'notificationsEnabled', 'soundEnabled', 'showPhotoInRanking', 'updatedAt'
           ])
           || incoming().diff(existing()).affectedKeys().hasOnly([
             'onboardingCompleted', 'dailyXpGoal', 'experienceLevel', 'focusTrack', 'updatedAt'
@@ -256,7 +357,7 @@ service cloud.firestore {
     // 6. Public Non-PII Global Leaderboard (zero email/PII)
     match /leaderboard/{userId} {
       allow get: if isValidId(userId) && isVerified();
-      allow list: if isVerified();
+      allow list: if isVerified() && request.query.limit != null && request.query.limit <= 100;
       allow create: if isValidId(userId)
         && isOwner(userId)
         && isValidLeaderboardEntry(incoming(), userId)
@@ -267,9 +368,93 @@ service cloud.firestore {
         && incoming().userId == existing().userId
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'username', 'avatarKey', 'photoURL', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'
+          'displayName', 'username', 'avatarKey', 'photoURL', 'showPhotoInRanking', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'
         ]);
       allow delete: if false;
+    }
+
+    // 7. Admin Role Registry (server/console-provisioned only, zero self-escalation)
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // 8. Admin Security Vault (single admin owner only: encrypted TOTP + WebAuthn passkeys)
+    match /admin_security/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId) && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isAdmin()
+        && isValidAdminSecurityConfig(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isAdmin()
+        && isValidAdminSecurityConfig(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().email == existing().email
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'totpMode', 'totpCipher', 'totpIv', 'totpTag', 'totpEnrolledAt',
+          'webauthnCredentials', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 9. Course Map Hierarchy (verified learners read; admins manage)
+    match /courses/{courseId} {
+      allow get: if isValidId(courseId) && isVerified();
+      allow list: if false;
+      allow create: if isValidId(courseId)
+        && isAdmin()
+        && isValidCourseStructure(incoming(), courseId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(courseId)
+        && isAdmin()
+        && isValidCourseStructure(incoming(), courseId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'slug', 'title', 'description', 'chapters', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 10. Course Lessons & Exercises (verified learners read/query; admins CRUD)
+    match /course_lessons/{lessonId} {
+      allow get: if isValidId(lessonId) && isVerified();
+      allow list: if isVerified() && request.query.limit != null && request.query.limit <= 100;
+      allow create: if isValidId(lessonId)
+        && isAdmin()
+        && isValidCourseLesson(incoming(), lessonId)
+        && exists(/databases/$(database)/documents/courses/$(incoming().courseId))
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(lessonId)
+        && isAdmin()
+        && isValidCourseLesson(incoming(), lessonId)
+        && incoming().id == existing().id
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'courseId', 'unitId', 'chapterId', 'order', 'title', 'shortLabel',
+          'description', 'codePreview', 'xpReward', 'kind', 'estimatedMinutes',
+          'offset', 'learningObjectives', 'questions', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidId(lessonId) && isAdmin();
+    }
+
+    // 11. Unique Username Registry (atomic reservation, zero PII, owner-only release)
+    match /usernames/{username} {
+      allow get: if isVerified() && isValidUsername(username);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidUsername(username)
+        && isValidUsernameReservation(incoming(), username)
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified()
+        && isValidUsername(username)
+        && existing().userId == request.auth.uid;
     }
   }
 }

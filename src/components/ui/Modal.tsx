@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { MOTION_DURATIONS, getMotionClass, useAnimatedPresence } from '@/src/lib/motion';
 
 interface ModalProps {
   open: boolean;
@@ -8,6 +9,8 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   maxWidthClass?: string;
+  /** Enable enter/exit animation. Defaults to true. */
+  animated?: boolean;
 }
 
 export function Modal({
@@ -17,7 +20,10 @@ export function Modal({
   onClose,
   children,
   maxWidthClass = 'max-w-md',
+  animated = true,
 }: ModalProps) {
+  const { shouldRender, state } = useAnimatedPresence(open, MOTION_DURATIONS.modal, animated);
+
   useEffect(() => {
     if (!open) return;
     const handleKey = (e: KeyboardEvent) => {
@@ -27,20 +33,23 @@ export function Modal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!shouldRender || state === 'closed') return null;
+
+  const backdropMotion = getMotionClass('fade', state, animated);
+  const panelMotion = getMotionClass('pop', state, animated);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className={`fixed inset-0 z-50 bg-ink/40 backdrop-blur-[2px] flex items-center justify-center p-4 ${backdropMotion}`}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget && open) onClose();
       }}
     >
       <div
-        className={`bg-surface text-ink rounded-3xl shadow-float w-full ${maxWidthClass} p-6 flex flex-col gap-5 animate-pop-in`}
+        className={`bg-surface text-ink rounded-3xl shadow-float w-full ${maxWidthClass} p-6 flex flex-col gap-5 ${panelMotion}`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">

@@ -651,6 +651,7 @@ export function createInitialMockDatabase(): MockDatabaseState {
       focusTrack: 'fundamentals',
       notificationsEnabled: true,
       soundEnabled: true,
+      showPhotoInRanking: false,
     },
     stats: {
       userId: 'u-lucas',

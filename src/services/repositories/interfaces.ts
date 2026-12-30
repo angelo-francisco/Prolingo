@@ -36,10 +36,18 @@ export interface AuthRepository {
   logout(): Promise<void>;
 }
 
+export interface UsernameAvailabilityResult {
+  username: string;
+  available: boolean;
+  isCurrent: boolean;
+  reason?: 'invalid' | 'taken';
+}
+
 export interface UserRepository {
   getProfile(): Promise<User>;
   getStats(): Promise<UserStats>;
   getRecentActivity(): Promise<ActivityItem[]>;
+  checkUsernameAvailability(username: string): Promise<UsernameAvailabilityResult>;
   updateProfile(payload: UpdateProfilePayload): Promise<User>;
   completeOnboarding(preferences: OnboardingPreferences): Promise<User>;
   resetDemoData(): Promise<void>;

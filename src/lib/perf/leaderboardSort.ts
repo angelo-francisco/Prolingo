@@ -11,6 +11,7 @@ export interface RawLeaderboardRow {
   username: string;
   avatarKey: AvatarKey;
   photoURL?: string;
+  showPhotoInRanking?: boolean;
   weeklyXp?: number;
   totalXp?: number;
   streakDays?: number;
@@ -36,12 +37,15 @@ export function buildRankedLeaderboard(
 
   const normalized: GlobalLeaderboardEntry[] = [];
   for (const entry of deduped.values()) {
+    const showPhoto = entry.showPhotoInRanking === true;
+    const effectiveAvatarKey: AvatarKey =
+      !showPhoto && entry.avatarKey === 'google' ? 'owl' : entry.avatarKey;
     normalized.push({
       userId: entry.userId,
       displayName: entry.displayName,
       username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
-      avatarKey: entry.avatarKey,
-      ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+      avatarKey: effectiveAvatarKey,
+      ...(showPhoto && entry.photoURL ? { photoURL: entry.photoURL } : {}),
       totalXp:
         typeof entry.totalXp === 'number'
           ? Math.max(0, entry.totalXp)

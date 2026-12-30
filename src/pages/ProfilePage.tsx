@@ -1,27 +1,26 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  AlertCircle,
   ArrowRight,
   Award,
   CheckCircle2,
   Clock,
   Edit2,
   Flame,
-  Footprints,
-  GraduationCap,
-  Network,
+  Loader2,
+  Pencil,
   Settings,
-  Swords,
   Zap,
 } from 'lucide-react';
 import {
-  useAchievements,
   useCourse,
   useRecentActivity,
   useUpdateProfileMutation,
   useUserProfile,
   useUserStats,
 } from '@/src/hooks/queries';
+import { repositories } from '@/src/services/repositories';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { OwlMascot } from '@/src/components/ui/OwlMascot';
 import { Button } from '@/src/components/ui/Button';
@@ -32,9 +31,12 @@ import { useUiStore } from '@/src/stores/uiStore';
 import { formatLearningTime, formatNumberPt } from '@/src/engine/levelEngine';
 import { getWeekdayIndexMondayFirst } from '@/src/engine/streakEngine';
 import { formatMemberSince } from '@/src/lib/dateFormat';
+import { USERNAME_TAKEN_MESSAGE, isUsernameTakenError } from '@/src/lib/username';
 import { updateProfileSchema } from '@/src/validation/schemas';
 import { ROUTES } from '@/src/types/navigation';
 import type { AvatarKey } from '@/src/types/domain';
+
+type UsernameCheckStatus = 'idle' | 'current' | 'invalid' | 'checking' | 'available' | 'taken' | 'error';
 
 const WEEK_DAYS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const AVATAR_OPTIONS: { key: AvatarKey; label: string }[] = [
@@ -45,12 +47,10 @@ const AVATAR_OPTIONS: { key: AvatarKey; label: string }[] = [
 ];
 
 export function ProfilePage() {
-  const navigate = useNavigate();
   const { data: user, isLoading, isError, refetch } = useUserProfile();
   const { data: stats } = useUserStats();
   const { data: activities } = useRecentActivity();
   const { data: course } = useCourse();
-  const { data: achievementsData } = useAchievements();
   const updateProfileMutation = useUpdateProfileMutation();
   const showToast = useUiStore((s) => s.showToast);
 
@@ -58,7 +58,66 @@ export function ProfilePage() {
   const [avatarOpen, setAvatarOpen] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
+  const [usernameStatus, setUsernameStatus] = useState<UsernameCheckStatus>('idle');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
+
+  const currentCleanUsername = user ? user.username.replace(/^@+/, '').toLowerCase() : '';
+
+  useEffect(() => {
+    if (!editOpen || !user) return;
+    const cleaned = username.trim().toLowerCase().replace(/^@+/, '');
+    if (!cleaned) {
+      setUsernameStatus('invalid');
+      return;
+    }
+    if (cleaned === currentCleanUsername) {
+      setUsernameStatus('current');
+      setFormErrors((prev) => {
+        if (!prev.username) return prev;
+        const next = { ...prev };
+        delete next.username;
+        return next;
+      });
+      return;
+    }
+    if (!/^[a-z0-9_]{3,20}$/.test(cleaned)) {
+      setUsernameStatus('invalid');
+      return;
+    }
+
+    let cancelled = false;
+    setUsernameStatus('checking');
+    const timer = window.setTimeout(() => {
+      void repositories.user
+        .checkUsernameAvailability(cleaned)
+        .then((res) => {
+          if (cancelled) return;
+          if (res.isCurrent) {
+            setUsernameStatus('current');
+          } else if (res.available) {
+            setUsernameStatus('available');
+            setFormErrors((prev) => {
+              if (!prev.username) return prev;
+              const next = { ...prev };
+              delete next.username;
+              return next;
+            });
+          } else if (res.reason === 'invalid') {
+            setUsernameStatus('invalid');
+          } else {
+            setUsernameStatus('taken');
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setUsernameStatus('error');
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editOpen, username, currentCleanUsername, user]);
 
   const allLessons = useMemo(
     () => course?.chapters.flatMap((c) => c.units.flatMap((u) => u.lessons)) ?? [],
@@ -67,23 +126,6 @@ export function ProfilePage() {
   const completedCount = useMemo(
     () => allLessons.filter((l) => l.status === 'completed').length,
     [allLessons]
-  );
-  const unlockedIds = useMemo(
-    () =>
-      new Set(
-        achievementsData?.userAchievements
-          .filter((ua) => ua.unlocked)
-          .map((ua) => ua.achievementId)
-      ),
-    [achievementsData]
-  );
-  const previewAchievements = useMemo(
-    () => achievementsData?.definitions.slice(0, 6) ?? [],
-    [achievementsData]
-  );
-  const daysCompletedThisWeek = useMemo(
-    () => stats?.weekDaysCompleted.filter(Boolean).length ?? 0,
-    [stats?.weekDaysCompleted]
   );
   const recentActivities = useMemo(
     () => (activities ?? []).slice(0, 4),
@@ -98,13 +140,14 @@ export function ProfilePage() {
     if (!user) return;
     setDisplayName(user.displayName);
     setUsername(user.username.replace(/^@+/, ''));
+    setUsernameStatus('current');
     setFormErrors({});
     setEditOpen(true);
   }
 
   async function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
-    const cleanedUsername = username.replace(/^@+/, '');
+    const cleanedUsername = username.replace(/^@+/, '').trim().toLowerCase();
     const parsed = updateProfileSchema.safeParse({ displayName, username: cleanedUsername });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -114,9 +157,45 @@ export function ProfilePage() {
       setFormErrors(next);
       return;
     }
-    await updateProfileMutation.mutateAsync(parsed.data);
-    setEditOpen(false);
-    showToast('Perfil atualizado!', 'success');
+
+    if (cleanedUsername !== currentCleanUsername) {
+      if (usernameStatus === 'checking') {
+        return;
+      }
+      if (usernameStatus === 'taken') {
+        setFormErrors({ username: USERNAME_TAKEN_MESSAGE });
+        return;
+      }
+      try {
+        const availability = await repositories.user.checkUsernameAvailability(cleanedUsername);
+        if (!availability.available && !availability.isCurrent) {
+          setUsernameStatus('taken');
+          setFormErrors({ username: USERNAME_TAKEN_MESSAGE });
+          return;
+        }
+      } catch {
+        // Proceed and let the transactional server/Firestore check enforce uniqueness
+      }
+    }
+
+    setFormErrors({});
+    try {
+      await updateProfileMutation.mutateAsync(parsed.data);
+      setEditOpen(false);
+      showToast('Perfil atualizado!', 'success');
+    } catch (error) {
+      if (isUsernameTakenError(error)) {
+        setUsernameStatus('taken');
+        setFormErrors({ username: USERNAME_TAKEN_MESSAGE });
+        return;
+      }
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Não foi possível atualizar o perfil.';
+      setFormErrors({ form: message });
+      showToast(message, 'error');
+    }
   }
 
   async function handleSelectAvatar(avatarKey: AvatarKey) {
@@ -133,14 +212,33 @@ export function ProfilePage() {
           <OwlMascot size="sm" />
           <span className="font-display text-xl font-bold text-ink">Perfil</span>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate(ROUTES.settings)}
-          aria-label="Definições"
-          className="w-10 h-10 rounded-full bg-surface shadow-soft text-muted hover:text-ink flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <Settings className="w-5 h-5" />
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            to={ROUTES.achievements}
+            aria-label="Conquistas"
+            title="Conquistas"
+            className="lg:hidden w-10 h-10 rounded-full bg-surface shadow-soft text-muted hover:text-ink flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Award className="w-4.5 h-4.5" />
+          </Link>
+          <Link
+            to={ROUTES.settings}
+            aria-label="Configurações"
+            title="Configurações"
+            className="lg:hidden w-10 h-10 rounded-full bg-surface shadow-soft text-muted hover:text-ink flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Settings className="w-4.5 h-4.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={openEditModal}
+            aria-label="Editar perfil"
+            title="Editar perfil"
+            className="w-10 h-10 rounded-full bg-surface shadow-soft text-muted hover:text-ink flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Pencil className="w-4.5 h-4.5" />
+          </button>
+        </div>
       </header>
 
       {/* Centered Identity (no city/country/GPS) */}
@@ -166,7 +264,7 @@ export function ProfilePage() {
         </button>
 
         <div className="space-y-1">
-          <div className="flex items-center justify-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             <h1 className="font-display text-3xl font-bold text-ink">{user.displayName}</h1>
             <span className="text-xs font-extrabold px-2.5 py-1 rounded-full bg-primary-soft text-primary-soft-ink">
               Nível {stats.level}
@@ -177,39 +275,35 @@ export function ProfilePage() {
             {formatMemberSince(user.joinedAt)}
           </p>
         </div>
-
-        <Button variant="primary" size="md" onClick={openEditModal}>
-          Editar perfil
-        </Button>
       </section>
 
-      {/* 4-column Stats Strip */}
+      {/* 4-column Stats Strip (2x2 with clean hairline dividers on mobile) */}
       <section
         aria-label="Estatísticas de aprendizagem"
-        className="bg-surface rounded-3xl shadow-soft grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border-hairline py-4"
+        className="bg-surface rounded-3xl shadow-soft grid grid-cols-2 sm:grid-cols-4 overflow-hidden"
       >
-        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+        <div className="flex flex-col items-center text-center px-3 py-5 gap-1 border-b border-r border-border-hairline sm:border-b-0">
           <Zap className="w-5 h-5 text-primary fill-primary" />
           <span className="font-display text-xl font-bold text-ink tabular-nums">
             {formatNumberPt(stats.totalXp)}
           </span>
           <span className="text-xs font-bold text-muted">XP Total</span>
         </div>
-        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+        <div className="flex flex-col items-center text-center px-3 py-5 gap-1 border-b border-border-hairline sm:border-b-0 sm:border-r">
           <Flame className="w-5 h-5 text-amber-600 fill-amber-500" />
           <span className="font-display text-xl font-bold text-ink tabular-nums">
             {stats.streakDays} {stats.streakDays === 1 ? 'dia' : 'dias'}
           </span>
           <span className="text-xs font-bold text-muted">Ofensiva</span>
         </div>
-        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+        <div className="flex flex-col items-center text-center px-3 py-5 gap-1 border-r border-border-hairline">
           <CheckCircle2 className="w-5 h-5 text-success" />
           <span className="font-display text-xl font-bold text-ink tabular-nums">
             {stats.completedLessonsCount}
           </span>
           <span className="text-xs font-bold text-muted">Lições</span>
         </div>
-        <div className="flex flex-col items-center text-center px-3 py-2 gap-1">
+        <div className="flex flex-col items-center text-center px-3 py-5 gap-1">
           <Clock className="w-5 h-5 text-muted" />
           <span className="font-display text-xl font-bold text-ink tabular-nums">
             {formatLearningTime(stats.learningMinutes)}
@@ -223,9 +317,6 @@ export function ProfilePage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-display text-xl font-bold text-ink">Ofensiva Semanal</h2>
-            <p className="text-xs sm:text-sm text-muted">
-              {daysCompletedThisWeek} de 7 dias · Meta diária de {user.dailyXpGoal} XP · {stats.todayXp} XP hoje
-            </p>
           </div>
           <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-butter text-butter-ink text-xs font-extrabold tabular-nums">
             <Flame className="w-4 h-4 text-primary fill-primary" />
@@ -308,61 +399,6 @@ export function ProfilePage() {
             </div>
           </section>
 
-          {/* Achievements Preview */}
-          <section className="flex flex-col gap-3">
-            <div className="flex items-center justify-between px-1">
-              <h2 className="font-display text-xl font-semibold text-ink">Conquistas</h2>
-              <Link
-                to={ROUTES.achievements}
-                className="text-sm font-extrabold text-primary hover:opacity-80"
-              >
-                Ver todas
-              </Link>
-            </div>
-
-            <div className="bg-surface rounded-3xl shadow-soft p-5 grid grid-cols-3 sm:grid-cols-6 gap-4">
-              {previewAchievements.map((ach) => {
-                const isUnlocked = unlockedIds.has(ach.id);
-                return (
-                  <Link
-                    key={ach.id}
-                    to={ROUTES.achievements}
-                    className="flex flex-col items-center text-center gap-2 group"
-                  >
-                    <div
-                      className={`w-12 h-12 rounded-full flex items-center justify-center transition-transform group-hover:scale-105 ${
-                        isUnlocked
-                          ? 'bg-primary-soft text-primary'
-                          : 'bg-surface-subtle text-muted opacity-60'
-                      }`}
-                    >
-                      {ach.icon === 'footprint' ? (
-                        <Footprints className="w-5 h-5" />
-                      ) : ach.icon === 'flame' ? (
-                        <Flame className="w-5 h-5" />
-                      ) : ach.icon === 'network' ? (
-                        <Network className="w-5 h-5" />
-                      ) : ach.icon === 'zap' ? (
-                        <Zap className="w-5 h-5" />
-                      ) : ach.icon === 'swords' ? (
-                        <Swords className="w-5 h-5" />
-                      ) : (
-                        <GraduationCap className="w-5 h-5" />
-                      )}
-                    </div>
-                    <span
-                      className={`text-[11px] font-bold leading-tight ${
-                        isUnlocked ? 'text-ink' : 'text-muted'
-                      }`}
-                    >
-                      {ach.title}
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </section>
-
           {/* Recent Activity */}
           <section className="flex flex-col gap-3">
             <h2 className="font-display text-xl font-semibold text-ink px-1">Atividade recente</h2>
@@ -420,15 +456,45 @@ export function ProfilePage() {
               onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
               className="w-full rounded-2xl bg-surface-subtle px-4 py-3 text-sm font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-primary"
             />
-            {formErrors.username && (
-              <span className="text-xs font-bold text-error">{formErrors.username}</span>
-            )}
+            {formErrors.username ? (
+              <span className="text-xs font-bold text-error inline-flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {formErrors.username}
+              </span>
+            ) : usernameStatus === 'checking' ? (
+              <span className="text-xs font-semibold text-muted inline-flex items-center gap-1.5">
+                <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                A verificar disponibilidade...
+              </span>
+            ) : usernameStatus === 'available' ? (
+              <span className="text-xs font-bold text-success inline-flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                Nome de utilizador disponível.
+              </span>
+            ) : usernameStatus === 'taken' ? (
+              <span className="text-xs font-bold text-error inline-flex items-center gap-1.5">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                {USERNAME_TAKEN_MESSAGE}
+              </span>
+            ) : usernameStatus === 'invalid' ? (
+              <span className="text-xs font-medium text-muted">
+                Usa 3 a 20 letras minúsculas, números ou _.
+              </span>
+            ) : null}
           </label>
+          {formErrors.form && (
+            <span className="text-xs font-bold text-error">{formErrors.form}</span>
+          )}
           <Button
             type="submit"
             variant="primary"
             fullWidth
-            disabled={updateProfileMutation.isPending}
+            disabled={
+              updateProfileMutation.isPending ||
+              usernameStatus === 'checking' ||
+              usernameStatus === 'taken' ||
+              usernameStatus === 'invalid'
+            }
           >
             Guardar alterações
           </Button>

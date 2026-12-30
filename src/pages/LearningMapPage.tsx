@@ -1,15 +1,18 @@
-import { memo, useCallback, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { Link } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
 import { Check, Flame, Lock, Play, Star, Trophy, Zap } from 'lucide-react';
 import {
+  QUERY_KEYS,
   useClaimBonusMutation,
   useCourse,
   useUserProfile,
   useUserStats,
 } from '@/src/hooks/queries';
+import { repositories } from '@/src/services/repositories';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
-import { WhiteIrisOverlay } from '@/src/components/ui/WhiteIrisOverlay';
+import { animateScrollToLesson, findNextFocusLesson } from '@/src/lib/mapNavigation';
 import {
   PrologOwl,
   computeChapterOwlPlacements,
@@ -156,13 +159,17 @@ const MapNode = memo(function MapNode({
   lesson,
   rowIndex,
   isHovered,
+  isFocusTarget,
+  focusRef,
   onSelect,
   onHoverChange,
 }: {
   lesson: Lesson;
   rowIndex: number;
   isHovered: boolean;
-  onSelect: (lesson: Lesson) => void;
+  isFocusTarget: boolean;
+  focusRef?: RefObject<HTMLDivElement | null>;
+  onSelect: (lesson: Lesson, event: MouseEvent<HTMLButtonElement>) => void;
   onHoverChange: (lessonId: string | null, expectedId?: string) => void;
 }) {
   const isCompleted = lesson.status === 'completed';
@@ -183,6 +190,9 @@ const MapNode = memo(function MapNode({
 
   return (
     <div
+      ref={isFocusTarget ? focusRef : undefined}
+      data-lesson-id={lesson.id}
+      data-next-lesson={isFocusTarget ? 'true' : undefined}
       className={`absolute -translate-x-1/2 -translate-y-1/2 ${
         isHovered ? 'z-50' : 'z-20'
       }`}
@@ -229,7 +239,7 @@ const MapNode = memo(function MapNode({
 
         <button
           type="button"
-          onClick={() => onSelect(lesson)}
+          onClick={(e) => onSelect(lesson, e)}
           onFocus={() => onHoverChange(lesson.id)}
           onBlur={() => onHoverChange(null, lesson.id)}
           aria-label={`${cleanTitle} (${
@@ -290,6 +300,9 @@ const ChapterSection = memo(function ChapterSection({
   reloadSeed,
   hoveredLessonId,
   hoveredOwlId,
+  focusLessonId,
+  focusRef,
+  eagerLayout,
   onSelectLesson,
   onHoverLesson,
   onHoverOwl,
@@ -299,7 +312,10 @@ const ChapterSection = memo(function ChapterSection({
   reloadSeed: number;
   hoveredLessonId: string | null;
   hoveredOwlId: string | null;
-  onSelectLesson: (lesson: Lesson) => void;
+  focusLessonId: string | null;
+  focusRef: RefObject<HTMLDivElement | null>;
+  eagerLayout: boolean;
+  onSelectLesson: (lesson: Lesson, event: MouseEvent<HTMLButtonElement>) => void;
   onHoverLesson: (lessonId: string | null, expectedId?: string) => void;
   onHoverOwl: (lessonId: string | null, expectedId?: string) => void;
 }) {
@@ -328,7 +344,7 @@ const ChapterSection = memo(function ChapterSection({
   return (
     <section
       aria-label={chapter.kicker}
-      className={`chapter-perf-section w-full pt-12 pb-24 px-4 overflow-x-clip ${
+      className={`${eagerLayout ? '' : 'chapter-perf-section '}w-full pt-12 pb-24 px-4 overflow-x-clip ${
         chapterIndex > 0 ? 'border-t border-border-hairline' : ''
       } ${isAltBg ? 'bg-surface-subtle/50' : ''}`}
     >
@@ -366,35 +382,75 @@ const ChapterSection = memo(function ChapterSection({
               onHoverChange={onHoverOwl}
             />
           ))}
-          {chapterLessons.map((lesson, idx) => (
-            <MapNode
-              key={lesson.id}
-              lesson={lesson}
-              rowIndex={idx}
-              isHovered={hoveredLessonId === lesson.id}
-              onSelect={onSelectLesson}
-              onHoverChange={onHoverLesson}
-            />
-          ))}
+          {chapterLessons.map((lesson, idx) => {
+            const isFocusTarget = focusLessonId === lesson.id;
+            return (
+              <MapNode
+                key={lesson.id}
+                lesson={lesson}
+                rowIndex={idx}
+                isHovered={hoveredLessonId === lesson.id}
+                isFocusTarget={isFocusTarget}
+                focusRef={isFocusTarget ? focusRef : undefined}
+                onSelect={onSelectLesson}
+                onHoverChange={onHoverLesson}
+              />
+            );
+          })}
         </div>
       </div>
     </section>
   );
 });
 
-export function LearningMapPage() {
-  const navigate = useNavigate();
+export interface LearningMapPageProps {
+  /** Enable Duolingo-style accelerated trail auto-scroll. Defaults to true. */
+  animated?: boolean;
+}
+
+export function LearningMapPage({ animated = true }: LearningMapPageProps) {
+  const queryClient = useQueryClient();
   const { data: course, isLoading, isError, refetch } = useCourse();
   const { data: stats } = useUserStats();
   const { data: profile } = useUserProfile();
   const claimBonusMutation = useClaimBonusMutation();
   const showToast = useUiStore((s) => s.showToast);
   const triggerConfetti = useUiStore((s) => s.triggerConfetti);
+  const startLessonTransition = useUiStore((s) => s.startLessonTransition);
+  const transitionPhase = useUiStore((s) => s.lessonTransition.phase);
 
   const [hoveredLessonId, setHoveredLessonId] = useState<string | null>(null);
   const [hoveredOwlId, setHoveredOwlId] = useState<string | null>(null);
-  const [launchingLesson, setLaunchingLesson] = useState<Lesson | null>(null);
   const [reloadSeed] = useState(() => Math.floor(Math.random() * 1000));
+  const nextLessonRef = useRef<HTMLDivElement | null>(null);
+  const hasAutoScrolledRef = useRef(false);
+
+  const nextFocus = useMemo(() => findNextFocusLesson(course), [course]);
+
+  useEffect(() => {
+    if (isLoading || !course || !nextFocus || hasAutoScrolledRef.current) return;
+    const targetEl = nextLessonRef.current;
+    if (!targetEl) return;
+
+    let cancelScroll: (() => void) | null = null;
+    let rafId = 0;
+
+    // Brief entrance pause lets the map settle at the top before sweeping down the trail.
+    const startDelayMs = animated ? 180 : 0;
+    const timerId = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(() => {
+        if (hasAutoScrolledRef.current || !nextLessonRef.current) return;
+        hasAutoScrolledRef.current = true;
+        cancelScroll = animateScrollToLesson(nextLessonRef.current, { animated });
+      });
+    }, startDelayMs);
+
+    return () => {
+      window.clearTimeout(timerId);
+      if (rafId) window.cancelAnimationFrame(rafId);
+      cancelScroll?.();
+    };
+  }, [animated, course, isLoading, nextFocus]);
 
   const { totalLessonsCount, totalCompleted } = useMemo(() => {
     if (!course) return { totalLessonsCount: 0, totalCompleted: 0 };
@@ -432,7 +488,7 @@ export function LearningMapPage() {
   }, []);
 
   const handleNodeClick = useCallback(
-    async (lesson: Lesson) => {
+    async (lesson: Lesson, event: MouseEvent<HTMLButtonElement>) => {
       if (lesson.kind === 'special') {
         if (lesson.status === 'locked') {
           showToast(
@@ -466,33 +522,38 @@ export function LearningMapPage() {
         return;
       }
 
-      if (launchingLesson) return;
+      if (transitionPhase !== 'idle') return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const rawX = ((rect.left + rect.width / 2) / vw) * 100;
+      const rawY = ((rect.top + rect.height / 2) / vh) * 100;
+      // Blend slightly toward center so the organic iris stays balanced on ultrawide/mobile viewports.
+      const originX = Math.max(28, Math.min(72, 50 + (rawX - 50) * 0.45));
+      const originY = Math.max(28, Math.min(72, 50 + (rawY - 50) * 0.45));
+
       playSound('pair_match');
       void import('@/src/pages/LessonPlayerPage');
-      setLaunchingLesson(lesson);
+      void queryClient.prefetchQuery({
+        queryKey: QUERY_KEYS.lesson(lesson.id),
+        queryFn: () => repositories.learning.getLessonById(lesson.id),
+        staleTime: 60_000,
+      });
+      startLessonTransition({
+        lessonId: lesson.id,
+        lessonTitle: stripLessonNumber(lesson.title),
+        originX,
+        originY,
+      });
     },
-    [claimBonusMutation, launchingLesson, showToast, triggerConfetti]
+    [claimBonusMutation, queryClient, showToast, startLessonTransition, transitionPhase, triggerConfetti]
   );
-
-  const handleLaunchComplete = useCallback(() => {
-    if (!launchingLesson) return;
-    navigate(ROUTES.lesson(launchingLesson.id));
-  }, [launchingLesson, navigate]);
 
   if (isLoading) return <LoadingState message="A preparar o mapa de aventura..." />;
   if (isError || !course) return <ErrorState onRetry={() => void refetch()} />;
 
   return (
     <div className="w-full flex flex-col overflow-x-clip">
-      <WhiteIrisOverlay
-        open={Boolean(launchingLesson)}
-        ariaLabel={
-          launchingLesson
-            ? `A iniciar ${stripLessonNumber(launchingLesson.title)}`
-            : undefined
-        }
-        onComplete={handleLaunchComplete}
-      />
       {/* Floating HUD (no lives/hearts) */}
       <div className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-3 pointer-events-none">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
@@ -546,6 +607,8 @@ export function LearningMapPage() {
         const chapterContainsHoveredOwl =
           hoveredOwlId !== null &&
           chapter.units.some((u) => u.lessons.some((l) => l.id === hoveredOwlId));
+        const chapterHasFocus = nextFocus?.chapterIndex === idx;
+        const eagerLayout = nextFocus ? idx <= nextFocus.chapterIndex : idx === 0;
 
         return (
           <ChapterSection
@@ -555,6 +618,9 @@ export function LearningMapPage() {
             reloadSeed={reloadSeed}
             hoveredLessonId={chapterContainsHoveredLesson ? hoveredLessonId : null}
             hoveredOwlId={chapterContainsHoveredOwl ? hoveredOwlId : null}
+            focusLessonId={chapterHasFocus ? nextFocus.lessonId : null}
+            focusRef={nextLessonRef}
+            eagerLayout={eagerLayout}
             onSelectLesson={handleNodeClick}
             onHoverLesson={handleHoverLesson}
             onHoverOwl={handleHoverOwl}

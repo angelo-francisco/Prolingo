@@ -1,11 +1,22 @@
-import { useEffect, useRef } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Map, Trophy, Flag, User, Flame, Zap } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import {
+  Award,
+  ChevronUp,
+  Flag,
+  Map,
+  Settings,
+  ShieldCheck,
+  Trophy,
+  User,
+} from 'lucide-react';
 import { PRIMARY_NAV_ITEMS, ROUTES, type PrimaryNavItem } from '@/src/types/navigation';
 import { OwlMascot } from '@/src/components/ui/OwlMascot';
-import { useMissions, useUserStats } from '@/src/hooks/queries';
-import { formatNumberPt } from '@/src/engine/levelEngine';
+import { Avatar } from '@/src/components/ui/Avatar';
+import { DropdownPanel } from '@/src/components/ui/Motion';
+import { useMissions, useUserProfile } from '@/src/hooks/queries';
 import { APP_CONFIG } from '@/src/config/env';
+import { useAuthStore } from '@/src/stores/authStore';
 
 function NavIcon({ icon, className }: { icon: PrimaryNavItem['icon']; className?: string }) {
   switch (icon) {
@@ -20,23 +31,63 @@ function NavIcon({ icon, className }: { icon: PrimaryNavItem['icon']; className?
   }
 }
 
-export function AppShell() {
-  const { data: stats } = useUserStats();
+const DESKTOP_MAIN_NAV_ITEMS = PRIMARY_NAV_ITEMS.filter((item) => item.key !== 'profile');
+
+export interface AppShellProps {
+  /** Enable shell dropdown and chevron transitions. Defaults to true. */
+  animated?: boolean;
+}
+
+export function AppShell({ animated = true }: AppShellProps) {
+  const { data: profile } = useUserProfile();
   const { data: missionsData } = useMissions();
+  const firebaseUser = useAuthStore((s) => s.firebaseUser);
+  const isAdminEmail =
+    firebaseUser?.email?.toLowerCase() === 'ics20080729@gmail.com';
   const claimableCount =
     missionsData?.userMissions.filter((m) => m.status === 'claimable').length ?? 0;
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  const isProfileAreaActive =
+    pathname === ROUTES.profile ||
+    pathname === ROUTES.settings ||
+    pathname === ROUTES.achievements;
 
   useEffect(() => {
     scrollContainerRef.current?.scrollTo({ top: 0 });
+    window.scrollTo({ top: 0 });
+    setProfileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+    function handleClickOutside(event: MouseEvent) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
+        setProfileMenuOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setProfileMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [profileMenuOpen]);
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-ground text-ink flex">
       {/* Desktop Left Sidebar Rail */}
-      <aside className="hidden lg:flex flex-col justify-between w-60 shrink-0 h-full overflow-y-auto px-5 py-7 border-r border-border-hairline bg-surface/65 backdrop-blur-sm">
-        <div className="flex flex-col gap-8">
+      <aside className="hidden lg:flex flex-col justify-between w-60 shrink-0 h-full px-5 py-7 border-r border-border-hairline bg-surface/65 backdrop-blur-sm">
+        <div className="flex flex-col gap-8 min-h-0 flex-1 overflow-y-auto">
           <NavLink
             to={ROUTES.map}
             className="flex items-center gap-3 px-2 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -48,7 +99,7 @@ export function AppShell() {
           </NavLink>
 
           <nav aria-label="Navegação principal" className="flex flex-col gap-1.5">
-            {PRIMARY_NAV_ITEMS.map((item) => (
+            {DESKTOP_MAIN_NAV_ITEMS.map((item) => (
               <NavLink
                 key={item.key}
                 to={item.path}
@@ -72,28 +123,130 @@ export function AppShell() {
                 )}
               </NavLink>
             ))}
+
+            {isAdminEmail && (
+              <NavLink
+                to={ROUTES.admin}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                    isActive
+                      ? 'bg-primary-soft text-primary'
+                      : 'text-muted hover:text-ink hover:bg-surface-subtle'
+                  }`
+                }
+              >
+                <ShieldCheck className="w-5 h-5 shrink-0" />
+                <span className="flex-1">Admin</span>
+              </NavLink>
+            )}
           </nav>
         </div>
 
-        {/* Quiet live summary at bottom of rail */}
-        {stats && (
-          <div className="bg-surface rounded-2xl shadow-soft p-4 flex flex-col gap-3">
-            <div className="flex items-center justify-between text-xs font-bold text-muted">
-              <span>Nível {stats.level}</span>
-              <span className="tabular-nums text-ink">{formatNumberPt(stats.totalXp)} XP</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 text-xs font-bold">
-              <span className="inline-flex items-center gap-1 text-primary tabular-nums">
-                <Flame className="w-4 h-4 fill-primary" />
-                {stats.streakDays}d
+        {/* Bottom Perfil menu with upward animated dropdown */}
+        <div ref={profileMenuRef} className="relative pt-4 shrink-0">
+          <DropdownPanel
+            open={profileMenuOpen}
+            placement="top"
+            animated={animated}
+            aria-label="Opções de perfil"
+            className="left-0 right-0"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                navigate(ROUTES.profile);
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-left ${animated ? 'transition-all duration-150 hover:translate-x-0.5' : ''} ${
+                pathname === ROUTES.profile
+                  ? 'bg-primary-soft text-primary'
+                  : 'text-ink hover:bg-surface-subtle'
+              }`}
+            >
+              <User className="w-4 h-4 shrink-0" />
+              <span>Ver perfil</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                navigate(ROUTES.achievements);
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-left ${animated ? 'transition-all duration-150 hover:translate-x-0.5' : ''} ${
+                pathname === ROUTES.achievements
+                  ? 'bg-primary-soft text-primary'
+                  : 'text-ink hover:bg-surface-subtle'
+              }`}
+            >
+              <Award className="w-4 h-4 shrink-0" />
+              <span>Conquistas</span>
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setProfileMenuOpen(false);
+                navigate(ROUTES.settings);
+              }}
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-left ${animated ? 'transition-all duration-150 hover:translate-x-0.5' : ''} ${
+                pathname === ROUTES.settings
+                  ? 'bg-primary-soft text-primary'
+                  : 'text-ink hover:bg-surface-subtle'
+              }`}
+            >
+              <Settings className="w-4 h-4 shrink-0" />
+              <span>Configurações</span>
+            </button>
+          </DropdownPanel>
+
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={profileMenuOpen}
+            onClick={() => setProfileMenuOpen((open) => !open)}
+            className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-2xl text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              isProfileAreaActive || profileMenuOpen
+                ? 'bg-primary-soft text-primary'
+                : 'bg-surface shadow-soft text-ink hover:bg-surface-subtle'
+            }`}
+          >
+            {profile ? (
+              <Avatar
+                avatarKey={profile.avatarKey}
+                photoURL={profile.photoURL}
+                name={profile.displayName}
+                size="sm"
+              />
+            ) : (
+              <span className="w-9 h-9 rounded-full bg-surface-subtle text-muted flex items-center justify-center shrink-0">
+                <User className="w-4.5 h-4.5" />
               </span>
-              <span className="inline-flex items-center gap-1 text-warning tabular-nums">
-                <Zap className="w-4 h-4 fill-amber-500 text-amber-500" />
-                {stats.todayXp} hoje
-              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold truncate leading-tight">
+                {profile?.displayName ?? 'Perfil'}
+              </p>
+              <p
+                className={`text-xs font-medium truncate leading-tight ${
+                  isProfileAreaActive || profileMenuOpen ? 'text-primary/80' : 'text-muted'
+                }`}
+              >
+                {profile
+                  ? profile.username.startsWith('@')
+                    ? profile.username
+                    : `@${profile.username}`
+                  : 'Ver conta'}
+              </p>
             </div>
-          </div>
-        )}
+            <ChevronUp
+              className={`w-4 h-4 shrink-0 transition-transform ${
+                profileMenuOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+        </div>
       </aside>
 
       {/* Main Content Area (independently scrollable on desktop) */}

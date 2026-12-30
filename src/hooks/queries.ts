@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { repositories } from '@/src/services/repositories';
+import { useAuthStore } from '@/src/stores/authStore';
 import type {
   LessonAnswerRecord,
   OnboardingPreferences,
@@ -119,7 +120,11 @@ export function useCompleteOnboardingMutation() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (prefs: OnboardingPreferences) => repositories.user.completeOnboarding(prefs),
-    onSuccess: () => {
+    onSuccess: (updatedUser) => {
+      if (updatedUser) {
+        qc.setQueryData(QUERY_KEYS.profile, updatedUser);
+      }
+      useAuthStore.getState().setOnboardingCompletedHint(true);
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.profile });
     },
   });

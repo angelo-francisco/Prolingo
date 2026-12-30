@@ -9,6 +9,8 @@ import {
 import { getLeagueById, rankParticipants } from '../src/engine/competitionEngine.ts';
 import { CoalescedTtlCache } from '../src/lib/perf/readCache.ts';
 import { buildRankedLeaderboard } from '../src/lib/perf/leaderboardSort.ts';
+import { buildUsernameCandidate, sanitizeUsername } from '../src/lib/username.ts';
+export { sanitizeUsername };
 import {
   fsCommit,
   fsGetDoc,
@@ -73,6 +75,7 @@ export interface StoredProfile {
   focusTrack: 'fundamentals' | 'logic_puzzles' | 'academic';
   notificationsEnabled: boolean;
   soundEnabled: boolean;
+  showPhotoInRanking?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -122,6 +125,7 @@ export interface StoredLeaderboardEntry {
   username: string;
   avatarKey: AvatarKey;
   photoURL?: string;
+  showPhotoInRanking?: boolean;
   leagueId: LeagueDivisionId;
   weeklyXp: number;
   totalXp?: number;
@@ -137,19 +141,6 @@ const DEFAULT_MASTERY_SKILLS: MasterySkill[] = [
   { id: 'sk-aritmetica', label: 'Aritmética (is/2)', percent: 0 },
   { id: 'sk-corte', label: 'Corte (!) & Negação', percent: 0 },
 ];
-
-export function sanitizeUsername(raw: string): string {
-  const normalized = raw
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/^@+/, '')
-    .replace(/[^a-z0-9_]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (normalized.length >= 3) return normalized.slice(0, 30);
-  return `aluno_${normalized || 'pl'}`.slice(0, 30);
-}
 
 export function safeDisplayName(raw: string | undefined, email: string): string {
   const candidate = (raw ?? email.split('@')[0] ?? 'Estudante Prolog').trim();
@@ -255,6 +246,7 @@ export function toPublicUser(data: StoredProfile): User {
     focusTrack: data.focusTrack,
     notificationsEnabled: Boolean(data.notificationsEnabled),
     soundEnabled: Boolean(data.soundEnabled),
+    showPhotoInRanking: Boolean(data.showPhotoInRanking),
   };
 }
 
@@ -580,6 +572,24 @@ export function buildSeedWrites(uid: string): CommitWrite[] {
   return writes;
 }
 
+export function resolveLeaderboardIdentity(entry: {
+  avatarKey: AvatarKey;
+  photoURL?: string;
+  showPhotoInRanking?: boolean;
+}): {
+  avatarKey: AvatarKey;
+  photoURL?: string;
+  showPhotoInRanking: boolean;
+} {
+  const showPhoto = entry.showPhotoInRanking === true;
+  const avatarKey: AvatarKey = !showPhoto && entry.avatarKey === 'google' ? 'owl' : entry.avatarKey;
+  return {
+    avatarKey,
+    ...(showPhoto && entry.photoURL ? { photoURL: entry.photoURL } : {}),
+    showPhotoInRanking: showPhoto,
+  };
+}
+
 export function buildLeaderboardWrite(
   profile: StoredProfile,
   leagueId: LeagueDivisionId,
@@ -587,17 +597,19 @@ export function buildLeaderboardWrite(
   totalXp = 0,
   streakDays = 0
 ): CommitWrite {
+  const identity = resolveLeaderboardIdentity(profile);
   const data: Record<string, unknown> = {
     userId: profile.userId,
     displayName: profile.displayName,
     username: profile.username,
-    avatarKey: profile.avatarKey,
+    avatarKey: identity.avatarKey,
+    showPhotoInRanking: identity.showPhotoInRanking,
     leagueId,
     weeklyXp: Math.max(0, Math.round(weeklyXp)),
     totalXp: Math.max(0, Math.round(totalXp)),
     streakDays: Math.max(0, Math.round(streakDays)),
   };
-  if (profile.photoURL) data.photoURL = profile.photoURL;
+  if (identity.photoURL) data.photoURL = identity.photoURL;
   return {
     docPath: `leaderboard/${profile.userId}`,
     mode: 'set',
@@ -690,36 +702,73 @@ export async function ensureUserProvisioned(authUser: AuthenticatedUser): Promis
     }
 
     const displayName = safeDisplayName(authUser.displayName, authUser.email);
-    const username = sanitizeUsername(authUser.email.split('@')[0] ?? authUser.uid.slice(0, 8));
+    const emailPrefix = authUser.email.split('@')[0] ?? authUser.uid.slice(0, 8);
     const photoURL = safePhotoURL(authUser.photoURL);
-    const profile: StoredProfile = {
-      userId: authUser.uid,
-      displayName,
-      username,
-      email: authUser.email.slice(0, 180),
-      ...(photoURL ? { photoURL } : {}),
-      avatarKey: photoURL ? 'google' : 'owl',
-      joinedAt: new Date().toISOString().slice(0, 10),
-      onboardingCompleted: false,
-      dailyXpGoal: 50,
-      experienceLevel: 'beginner',
-      focusTrack: 'fundamentals',
-      notificationsEnabled: true,
-      soundEnabled: true,
-    };
 
-    // Create /users/{uid} FIRST so progress/summary rules check exists(/users/{uid}) passes.
-    await fsCommit(
-      [
-        {
-          docPath: `users/${authUser.uid}`,
+    let profile: StoredProfile | null = null;
+    for (let attempt = 0; attempt <= 21; attempt += 1) {
+      const candidate = buildUsernameCandidate(emailPrefix, attempt, authUser.uid);
+      const existingReservation = await fsGetDoc<{ userId?: string }>(
+        `usernames/${candidate}`,
+        authUser.idToken
+      );
+      if (existingReservation?.userId && existingReservation.userId !== authUser.uid) {
+        continue;
+      }
+
+      const candidateProfile: StoredProfile = {
+        userId: authUser.uid,
+        displayName,
+        username: candidate,
+        email: authUser.email.slice(0, 180),
+        ...(photoURL ? { photoURL } : {}),
+        avatarKey: photoURL ? 'google' : 'owl',
+        joinedAt: new Date().toISOString().slice(0, 10),
+        onboardingCompleted: false,
+        dailyXpGoal: 50,
+        experienceLevel: 'beginner',
+        focusTrack: 'fundamentals',
+        notificationsEnabled: true,
+        soundEnabled: true,
+        showPhotoInRanking: false,
+      };
+
+      const writes: CommitWrite[] = [];
+      if (existingReservation?.userId !== authUser.uid) {
+        writes.push({
+          docPath: `usernames/${candidate}`,
           mode: 'set',
-          data: profile as unknown as Record<string, unknown>,
-          serverTimestamps: ['createdAt', 'updatedAt'],
-        },
-      ],
-      authUser.idToken
-    );
+          data: {
+            username: candidate,
+            userId: authUser.uid,
+          },
+          serverTimestamps: ['updatedAt'],
+        });
+      }
+      writes.push({
+        docPath: `users/${authUser.uid}`,
+        mode: 'set',
+        data: candidateProfile as unknown as Record<string, unknown>,
+        serverTimestamps: ['createdAt', 'updatedAt'],
+      });
+
+      try {
+        // Create /users/{uid} and /usernames/{candidate} atomically so getAfter rules pass.
+        await fsCommit(writes, authUser.idToken);
+        profile = candidateProfile;
+        break;
+      } catch (error) {
+        const status = (error as { status?: number })?.status;
+        if ((status === 403 || status === 409) && attempt < 21) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (!profile) {
+      throw new Error('Não foi possível reservar um nome de utilizador único.');
+    }
 
     const initialProgress = createInitialProgress(authUser.uid);
     await fsCommit(
@@ -767,6 +816,20 @@ async function readOrderedLeaderboardEntries(
   });
 }
 
+export async function isUsernameTakenInLeaderboard(
+  username: string,
+  currentUid: string,
+  idToken: string
+): Promise<boolean> {
+  const clean = sanitizeUsername(username);
+  const entries = await readOrderedLeaderboardEntries('xp', idToken);
+  return entries.some(
+    (entry) =>
+      entry.userId !== currentUid &&
+      sanitizeUsername(entry.username ?? '') === clean
+  );
+}
+
 export async function getGlobalLeaderboard(
   profile: StoredProfile,
   progress: StoredProgress,
@@ -775,6 +838,7 @@ export async function getGlobalLeaderboard(
 ): Promise<GlobalLeaderboardResponse> {
   const rawEntries = await readOrderedLeaderboardEntries(sortBy, idToken);
   const existingMine = rawEntries.find((e) => e.userId === profile.userId);
+  const expectedMine = resolveLeaderboardIdentity(profile);
   const needsSync =
     !existingMine ||
     existingMine.totalXp !== progress.totalXp ||
@@ -782,8 +846,9 @@ export async function getGlobalLeaderboard(
     existingMine.weeklyXp !== progress.weeklyXp ||
     existingMine.displayName !== profile.displayName ||
     existingMine.username !== profile.username ||
-    existingMine.avatarKey !== profile.avatarKey ||
-    (existingMine.photoURL ?? '') !== (profile.photoURL ?? '');
+    existingMine.avatarKey !== expectedMine.avatarKey ||
+    Boolean(existingMine.showPhotoInRanking) !== expectedMine.showPhotoInRanking ||
+    (existingMine.photoURL ?? '') !== (expectedMine.photoURL ?? '');
 
   if (needsSync) {
     await fsCommit(
@@ -807,8 +872,9 @@ export async function getGlobalLeaderboard(
       userId: profile.userId,
       displayName: profile.displayName,
       username: profile.username,
-      avatarKey: profile.avatarKey,
-      ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+      avatarKey: expectedMine.avatarKey,
+      ...(expectedMine.photoURL ? { photoURL: expectedMine.photoURL } : {}),
+      showPhotoInRanking: expectedMine.showPhotoInRanking,
       leagueId: progress.leagueId,
       weeklyXp: progress.weeklyXp,
       totalXp: progress.totalXp,
@@ -834,12 +900,13 @@ export async function buildCompetitionGroup(
 
   const participantMap = new Map<string, CompetitionParticipant>();
   for (const entry of realEntries) {
+    const identity = resolveLeaderboardIdentity(entry);
     participantMap.set(entry.userId, {
       userId: entry.userId,
       displayName: entry.displayName,
       username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
-      avatarKey: entry.avatarKey,
-      ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+      avatarKey: identity.avatarKey,
+      ...(identity.photoURL ? { photoURL: identity.photoURL } : {}),
       weeklyXp: entry.totalXp ?? entry.weeklyXp ?? 0,
       position: 1,
       previousPosition: 0,
@@ -852,12 +919,13 @@ export async function buildCompetitionGroup(
   }
 
   if (!participantMap.has(profile.userId)) {
+    const myIdentity = resolveLeaderboardIdentity(profile);
     participantMap.set(profile.userId, {
       userId: profile.userId,
       displayName: profile.displayName,
       username: profile.username.startsWith('@') ? profile.username : `@${profile.username}`,
-      avatarKey: profile.avatarKey,
-      ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+      avatarKey: myIdentity.avatarKey,
+      ...(myIdentity.photoURL ? { photoURL: myIdentity.photoURL } : {}),
       weeklyXp: progress.totalXp,
       position: 1,
       previousPosition: 0,

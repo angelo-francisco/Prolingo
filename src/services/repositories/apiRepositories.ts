@@ -24,7 +24,7 @@ import type {
   UserMission,
   UserStats,
 } from '@/src/types/domain';
-import type { AppRepositories } from './interfaces';
+import type { AppRepositories, UsernameAvailabilityResult } from './interfaces';
 
 const API_PREFIX = '/api/v1';
 
@@ -163,6 +163,11 @@ export function createApiRepositories(): AppRepositories {
       getProfile: () => apiRequest<User>('/users/me', { ttlMs: 12_000 }),
       getStats: () => apiRequest<UserStats>('/users/me/stats', { ttlMs: 8_000 }),
       getRecentActivity: () => apiRequest<ActivityItem[]>('/users/me/activity', { ttlMs: 8_000 }),
+      checkUsernameAvailability: (username: string) =>
+        apiRequest<UsernameAvailabilityResult>(
+          `/users/username-availability?username=${encodeURIComponent(username)}`,
+          { ttlMs: 4_000 }
+        ),
       updateProfile: (payload) =>
         apiRequest<User>('/users/me', { method: 'PATCH', body: payload }),
       completeOnboarding: (preferences) =>

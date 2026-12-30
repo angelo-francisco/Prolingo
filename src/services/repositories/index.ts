@@ -22,6 +22,8 @@ function createLazyRepositories(loader: () => Promise<AppRepositories>): AppRepo
       getProfile: async () => (await resolveRepo()).user.getProfile(),
       getStats: async () => (await resolveRepo()).user.getStats(),
       getRecentActivity: async () => (await resolveRepo()).user.getRecentActivity(),
+      checkUsernameAvailability: async (username) =>
+        (await resolveRepo()).user.checkUsernameAvailability(username),
       updateProfile: async (p) => (await resolveRepo()).user.updateProfile(p),
       completeOnboarding: async (p) => (await resolveRepo()).user.completeOnboarding(p),
       resetDemoData: async () => (await resolveRepo()).user.resetDemoData(),

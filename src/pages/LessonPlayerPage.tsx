@@ -43,6 +43,9 @@ export function LessonPlayerPage() {
   const submitMutation = useSubmitLessonMutation();
   const triggerConfetti = useUiStore((s) => s.triggerConfetti);
   const showToast = useUiStore((s) => s.showToast);
+  const lessonTransitionPhase = useUiStore((s) => s.lessonTransition.phase);
+  const lessonTransitionId = useUiStore((s) => s.lessonTransition.lessonId);
+  const markLessonTransitionReady = useUiStore((s) => s.markLessonTransitionReady);
 
   const sessionLessonId = useLessonSessionStore((s) => s.lessonId);
   const currentIndex = useLessonSessionStore((s) => s.currentIndex);
@@ -106,7 +109,20 @@ export function LessonPlayerPage() {
     }
   }, [currentIndex, currentQuestion, setDraftAnswer]);
 
-  if (isLoading) return <LoadingState message="A preparar exercícios..." />;
+  useEffect(() => {
+    if (!lessonId) return;
+    if (lessonTransitionId !== lessonId) return;
+    if (!isLoading && (lesson || isError)) {
+      markLessonTransitionReady(lessonId);
+    }
+  }, [lessonId, lessonTransitionId, isLoading, lesson, isError, markLessonTransitionReady]);
+
+  if (isLoading) {
+    if (lessonTransitionId === lessonId && lessonTransitionPhase !== 'idle') {
+      return <div className="min-h-screen bg-white" />;
+    }
+    return <LoadingState message="A preparar exercícios..." />;
+  }
   if (isError || !lesson) {
     return (
       <div className="min-h-screen flex items-center justify-center p-6">
@@ -170,7 +186,13 @@ export function LessonPlayerPage() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-2xl mx-auto px-5 pt-4 pb-36 flex flex-col gap-6 animate-slide-in-right">
+        <main
+          className={`flex-1 w-full max-w-2xl mx-auto px-5 pt-4 pb-36 flex flex-col gap-6 ${
+            lessonTransitionId === lessonId && lessonTransitionPhase === 'holding'
+              ? 'opacity-0'
+              : 'animate-lesson-emerge'
+          }`}
+        >
           <div className="flex items-start gap-4">
             <PrologOwl
               state={getLessonIntroOwlState(lesson.status === 'completed')}

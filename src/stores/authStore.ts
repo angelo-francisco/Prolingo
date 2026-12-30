@@ -7,7 +7,13 @@ interface AuthState {
   session: AuthSession | null;
   firebaseUser: FirebaseUser | null;
   hydrated: boolean;
+  isSigningIn: boolean;
+  onboardingCompletedHint: boolean | null;
   hydrate: () => () => void;
+  beginSignIn: () => void;
+  completeSignIn: (session: AuthSession, onboardingCompleted: boolean) => void;
+  cancelSignIn: () => void;
+  setOnboardingCompletedHint: (completed: boolean) => void;
   setSession: (session: AuthSession | null) => void;
   clearSession: () => Promise<void>;
 }
@@ -16,6 +22,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   session: null,
   firebaseUser: null,
   hydrated: false,
+  isSigningIn: false,
+  onboardingCompletedHint: null,
 
   hydrate: () => {
     let active = true;
@@ -61,7 +69,13 @@ export const useAuthStore = create<AuthState>((set) => ({
         if (!hasFirebaseConfig || !auth) {
           settled = true;
           clearTimeout(finishTimeout);
-          set({ firebaseUser: null, session: null, hydrated: true });
+          set({
+            firebaseUser: null,
+            session: null,
+            hydrated: true,
+            isSigningIn: false,
+            onboardingCompletedHint: null,
+          });
           return;
         }
 
@@ -82,6 +96,8 @@ export const useAuthStore = create<AuthState>((set) => ({
                 firebaseUser: null,
                 session: null,
                 hydrated: true,
+                isSigningIn: false,
+                onboardingCompletedHint: null,
               });
             }
           },
@@ -93,6 +109,8 @@ export const useAuthStore = create<AuthState>((set) => ({
               firebaseUser: null,
               session: null,
               hydrated: true,
+              isSigningIn: false,
+              onboardingCompletedHint: null,
             });
           }
         );
@@ -105,6 +123,8 @@ export const useAuthStore = create<AuthState>((set) => ({
           firebaseUser: null,
           session: null,
           hydrated: true,
+          isSigningIn: false,
+          onboardingCompletedHint: null,
         });
       });
 
@@ -115,6 +135,20 @@ export const useAuthStore = create<AuthState>((set) => ({
     };
   },
 
+  beginSignIn: () => set({ isSigningIn: true }),
+
+  completeSignIn: (session, onboardingCompleted) =>
+    set({
+      session,
+      hydrated: true,
+      isSigningIn: false,
+      onboardingCompletedHint: onboardingCompleted,
+    }),
+
+  cancelSignIn: () => set({ isSigningIn: false }),
+
+  setOnboardingCompletedHint: (completed) => set({ onboardingCompletedHint: completed }),
+
   setSession: (session) => set({ session, hydrated: true }),
 
   clearSession: async () => {
@@ -122,7 +156,12 @@ export const useAuthStore = create<AuthState>((set) => ({
       const { repositories } = await import('@/src/services/repositories');
       await repositories.auth.logout();
     } finally {
-      set({ session: null, firebaseUser: null });
+      set({
+        session: null,
+        firebaseUser: null,
+        isSigningIn: false,
+        onboardingCompletedHint: null,
+      });
     }
   },
 }));
