@@ -6,16 +6,14 @@ import { Button } from './Button';
 export function LoadingState({ message = 'A carregar...' }: { message?: string }) {
   return (
     <div className="flex flex-col items-center justify-center py-20 px-6 text-center gap-5 overflow-hidden">
-      <div className="w-64 flex flex-col items-center">
+      <div className="flex flex-col items-center">
         <PrologOwl
-          state="walk"
-          size={112}
-          speed={1.3}
+          state="run"
+          size={116}
+          speed={1.25}
           message=""
           showShadow={true}
-          className="loading-owl-patrol"
         />
-        <div aria-hidden="true" className="w-52 h-0.5 rounded-full bg-border-hairline -mt-1" />
       </div>
       <p className="text-sm font-semibold text-muted">{message}</p>
     </div>

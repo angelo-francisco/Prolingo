@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Visão Geral · Prolingo Performance</title>
+  <style>
+    :root {
+      --ground: #fff9f5;
+      --surface: #ffffff;
+      --ink: #171923;
+      --muted: #6f6863;
+      --primary: #e85b20;
+      --primary-soft: #ffede5;
+      --success: #15803d;
+      --success-soft: #ecf8f0;
+      --border: #ebe3dc;
+      --subtle: #f7f1ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--ground);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--subtle);
+      transition: all 150ms ease;
+    }
+    nav a:hover { color: var(--ink); }
+    nav a.nav-active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(23,25,35,0.04);
+    }
+    .hero h1 {
+      margin: 6px 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0;
+      font-size: 15px;
+    }
+    .meta-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .kpi-grid-3 {
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 6px 18px rgba(23,25,35,0.03);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .kpi-delta {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 20px;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 8px 22px rgba(23,25,35,0.04);
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .chart-head h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .chart-sub {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot-before { background: #94a3b8; }
+    .dot-after { background: #e85b20; }
+    .svg-chart {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      overflow-x: auto;
+    }
+    .table-card h3 { margin: 0 0 14px; font-size: 16px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 800;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge-ok {
+      background: var(--success-soft);
+      color: var(--success);
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+    .links-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .link-card {
+      display: block;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      color: inherit;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .link-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+    }
+    .link-card h4 { margin: 0 0 6px; font-size: 16px; color: var(--primary); }
+    .link-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .note {
+      background: var(--primary-soft);
+      border: 1px solid #f7c7b2;
+      color: #9c340b;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    @media (max-width: 600px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <span>Prolingo</span>
+        <span class="brand-badge">Relatórios de Performance</span>
+      </a>
+      <nav><a href="index.html" class="nav-active">Visão Geral</a><a href="01-plataforma-bundle.html" class="">1. Plataforma & Bundle</a><a href="02-queries-firestore.html" class="">2. Queries & Firestore</a><a href="03-mapa-ranking-perfil.html" class="">3. Mapa, Ranking & Perfil</a></nav>
+    </div>
+  </header>
+  <main class="container">
+    
+    <section class="hero">
+      <span class="kicker">Auditoria & Otimização Completa · Prolingo</span>
+      <h1>Relatório Executivo de Performance</h1>
+      <p class="subtitle">Resumo consolidado das otimizações implementadas na plataforma, queries Firestore, cache com deduplicação, divisão de bundle, compressão HTTP e renderização de Mapas, Ranking e Perfis.</p>
+      <div class="meta-row">
+        <span>Node v22.24.0 (linux)</span>
+        <span>37/37 Testes Unitários & Segurança Aprovados</span>
+        <span>0 Erros de Consola no Browser</span>
+      </div>
+    </section>
+
+    <section class="kpi-grid kpi-grid-3">
+      <div class="kpi-card">
+        <div class="kpi-label">Chunk Inicial (Entry JS)</div>
+        <div class="kpi-value">40.93 kB</div>
+        <span class="kpi-delta">-97.3% vs 1497.08 kB</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Payload Inicial (Landing Gzip)</div>
+        <div class="kpi-value">226.44 kB</div>
+        <span class="kpi-delta">-47.3% vs 430.03 kB</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Leituras no Perfil (Quente / Frio)</div>
+        <div class="kpi-value">0 / 3</div>
+        <span class="kpi-delta">-40% frio · -100% em TTL</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Aceleração Waterfall → Paralelo</div>
+        <div class="kpi-value">3.05x</div>
+        <span class="kpi-delta">107.94ms → 35.4ms</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Escritas Batch (Reset 28 docs)</div>
+        <div class="kpi-value">29.18x</div>
+        <span class="kpi-delta">28 ops → 1 writeBatch (8.12ms)</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ranking 5.000 Utilizadores (p50)</div>
+        <div class="kpi-value">2.3381 ms</div>
+        <span class="kpi-delta">370.4 ops/s</span>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3>Tamanho do Bundle Inicial (kB)</h3>
+        <div class="legend">
+          <span><i class="dot dot-before"></i>Antes</span>
+          <span><i class="dot dot-after"></i>Depois</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 680 270" class="svg-chart" role="img" aria-label="Tamanho do Bundle Inicial (kB)">
+        
+        <line x1="58" y1="214.0" x2="656" y2="214.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="218.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0</text>
+      
+        <line x1="58" y1="169.5" x2="656" y2="169.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="173.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">430</text>
+      
+        <line x1="58" y1="125.0" x2="656" y2="125.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="129.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">861</text>
+      
+        <line x1="58" y1="80.5" x2="656" y2="80.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="84.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">1291</text>
+      
+        <line x1="58" y1="36.0" x2="656" y2="36.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="40.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">1722</text>
+      
+        <line x1="58" y1="214" x2="656" y2="214" stroke="#cbd5e1" stroke-width="1.5" />
+        
+        <rect x="106.7" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="129.7" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">1497.08 kB</text>
+        <rect x="162.7" y="209.8" width="46.0" height="4.2" rx="6" fill="#e85b20" />
+        <text x="185.7" y="203.8" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">40.93 kB</text>
+        <text x="157.7" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Entry JS (Raw)</text>
+      
+        <rect x="306.0" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="329.0" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">1497.08 kB</text>
+        <rect x="362.0" y="135.5" width="46.0" height="78.5" rx="6" fill="#e85b20" />
+        <text x="385.0" y="129.5" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">759.53 kB</text>
+        <text x="357.0" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Inicial Total (Raw)</text>
+      
+        <rect x="505.3" y="169.5" width="46.0" height="44.5" rx="6" fill="#94a3b8" />
+        <text x="528.3" y="163.5" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">430.03 kB</text>
+        <rect x="561.3" y="190.6" width="46.0" height="23.4" rx="6" fill="#e85b20" />
+        <text x="584.3" y="184.6" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">226.44 kB</text>
+        <text x="556.3" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Inicial (Gzip)</text>
+      
+      </svg>
+    </div>
+  
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3>Latência de Operações Firestore (ms)</h3>
+        <div class="legend">
+          <span><i class="dot dot-before"></i>Antes</span>
+          <span><i class="dot dot-after"></i>Depois</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 680 270" class="svg-chart" role="img" aria-label="Latência de Operações Firestore (ms)">
+        
+        <line x1="58" y1="214.0" x2="656" y2="214.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="218.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0</text>
+      
+        <line x1="58" y1="169.5" x2="656" y2="169.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="173.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">68</text>
+      
+        <line x1="58" y1="125.0" x2="656" y2="125.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="129.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">136</text>
+      
+        <line x1="58" y1="80.5" x2="656" y2="80.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="84.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">204</text>
+      
+        <line x1="58" y1="36.0" x2="656" y2="36.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="40.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">272</text>
+      
+        <line x1="58" y1="214" x2="656" y2="214" stroke="#cbd5e1" stroke-width="1.5" />
+        
+        <rect x="106.7" y="190.9" width="46.0" height="23.1" rx="6" fill="#94a3b8" />
+        <text x="129.7" y="184.9" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">35.32 ms</text>
+        <rect x="162.7" y="214.0" width="46.0" height="2.0" rx="6" fill="#e85b20" />
+        <text x="185.7" y="208.0" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">0.04 ms</text>
+        <text x="157.7" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Perfil (Warm)</text>
+      
+        <rect x="306.0" y="143.5" width="46.0" height="70.5" rx="6" fill="#94a3b8" />
+        <text x="329.0" y="137.5" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">107.94 ms</text>
+        <rect x="362.0" y="190.9" width="46.0" height="23.1" rx="6" fill="#e85b20" />
+        <text x="385.0" y="184.9" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">35.4 ms</text>
+        <text x="357.0" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Ranking (Paralelo)</text>
+      
+        <rect x="505.3" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="528.3" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">236.91 ms</text>
+        <rect x="561.3" y="208.7" width="46.0" height="5.3" rx="6" fill="#e85b20" />
+        <text x="584.3" y="202.7" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">8.12 ms</text>
+        <text x="556.3" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Reset 28 docs</text>
+      
+      </svg>
+    </div>
+  
+    </section>
+
+    <section class="links-grid">
+      <a href="01-plataforma-bundle.html" class="link-card">
+        <h4>1. Plataforma, Bundle & Browser →</h4>
+        <p>Divisão de código por rota, separação do SDK Firestore da entrada, compressão Gzip, cache de ativos e métricas Chromium.</p>
+      </a>
+      <a href="02-queries-firestore.html" class="link-card">
+        <h4>2. Queries, Cache & Quotas Firestore →</h4>
+        <p>Deduplicação in-flight (CoalescedTtlCache), queries ordenadas server-side, writeBatch atómico e projeção de custos.</p>
+      </a>
+      <a href="03-mapa-ranking-perfil.html" class="link-card">
+        <h4>3. Mapa, Ranking & Perfis →</h4>
+        <p>Benchmarks p50/p95/p99 de ordenação até 5.000 alunos, lookup O(1) do catálogo, React.memo e content-visibility.</p>
+      </a>
+    </section>
+
+    <div class="note">
+      Nota de entrega: Os relatórios completos foram guardados localmente na pasta <code>reports/</code> em HTML autónomo com gráficos SVG vetoriais (envio automático por email requer integração OAuth com Gmail não configurada neste ambiente).
+    </div>
+  
+    <footer class="meta-row">
+      <span>Gerado em 26/12/2026, 23:36:05</span>
+      <span>Testes reais: Vitest/Node Test (37/37 aprovados) · Vite 8 Build · Benchmarks Node.js + Chromium Headless</span>
+    </footer>
+  </main>
+</body>
+</html>

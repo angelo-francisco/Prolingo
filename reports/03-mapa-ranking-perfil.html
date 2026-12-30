@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mapa, Ranking &amp; Perfil · Prolingo Performance</title>
+  <style>
+    :root {
+      --ground: #fff9f5;
+      --surface: #ffffff;
+      --ink: #171923;
+      --muted: #6f6863;
+      --primary: #e85b20;
+      --primary-soft: #ffede5;
+      --success: #15803d;
+      --success-soft: #ecf8f0;
+      --border: #ebe3dc;
+      --subtle: #f7f1ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--ground);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--subtle);
+      transition: all 150ms ease;
+    }
+    nav a:hover { color: var(--ink); }
+    nav a.nav-active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(23,25,35,0.04);
+    }
+    .hero h1 {
+      margin: 6px 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0;
+      font-size: 15px;
+    }
+    .meta-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .kpi-grid-3 {
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 6px 18px rgba(23,25,35,0.03);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .kpi-delta {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 20px;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 8px 22px rgba(23,25,35,0.04);
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .chart-head h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .chart-sub {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot-before { background: #94a3b8; }
+    .dot-after { background: #e85b20; }
+    .svg-chart {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      overflow-x: auto;
+    }
+    .table-card h3 { margin: 0 0 14px; font-size: 16px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 800;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge-ok {
+      background: var(--success-soft);
+      color: var(--success);
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+    .links-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .link-card {
+      display: block;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      color: inherit;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .link-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+    }
+    .link-card h4 { margin: 0 0 6px; font-size: 16px; color: var(--primary); }
+    .link-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .note {
+      background: var(--primary-soft);
+      border: 1px solid #f7c7b2;
+      color: #9c340b;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    @media (max-width: 600px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <span>Prolingo</span>
+        <span class="brand-badge">Relatórios de Performance</span>
+      </a>
+      <nav><a href="index.html" class="">Visão Geral</a><a href="01-plataforma-bundle.html" class="">1. Plataforma & Bundle</a><a href="02-queries-firestore.html" class="">2. Queries & Firestore</a><a href="03-mapa-ranking-perfil.html" class="nav-active">3. Mapa, Ranking & Perfil</a></nav>
+    </div>
+  </header>
+  <main class="container">
+    
+    <section class="hero">
+      <span class="kicker">Relatório 03 · Mapa, Ranking & Perfis</span>
+      <h1>Escalabilidade Algorítmica & Renderização React</h1>
+      <p class="subtitle">Benchmarks de ordenação e normalização de rankings até 5.000 utilizadores, acesso O(1) ao catálogo de lições, memoização de componentes pesados (<code>PrologOwl</code>, <code>ChapterSection</code>, <code>MapNode</code>, <code>LeaderboardRow</code>) e <code>content-visibility: auto</code> nos capítulos fora do ecrã.</p>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Lookup de Lição (O(N) → O(1))</div>
+        <div class="kpi-value">3.78x</div>
+        <span class="kpi-delta">0.0034ms → 0.0009ms</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Posicionamento Corujas (3 Capítulos)</div>
+        <div class="kpi-value">0.0015 ms</div>
+        <span class="kpi-delta">p99: 0.0183 ms · 215906.5 ops/s</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ranking 1.000 Utilizadores (p95)</div>
+        <div class="kpi-value">0.5581 ms</div>
+        <span class="kpi-delta">2631.8 ordenações/s</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ranking 5.000 Utilizadores (p95)</div>
+        <div class="kpi-value">3.8628 ms</div>
+        <span class="kpi-delta">Folga > 4x abaixo do frame de 16.6ms</span>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <div>
+          <h3>Escalabilidade do Ranking Global (100 → 5.000 Alunos)</h3>
+          <p class="chart-sub">Latência em milissegundos de buildRankedLeaderboard (ordenação por XP Total).</p>
+        </div>
+        <div class="legend"><span><i class="dot" style="background:#15803d"></i>p50 (Mediana)</span><span><i class="dot" style="background:#e85b20"></i>p95</span><span><i class="dot" style="background:#171923"></i>p99</span></div>
+      </div>
+      <svg viewBox="0 0 680 268" class="svg-chart" role="img" aria-label="Escalabilidade do Ranking Global (100 → 5.000 Alunos)">
+        
+        <line x1="64" y1="222.0" x2="616" y2="222.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="56" y="226.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0.00</text>
+      
+        <line x1="64" y1="175.0" x2="616" y2="175.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="56" y="179.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">1.19</text>
+      
+        <line x1="64" y1="128.0" x2="616" y2="128.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="56" y="132.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">2.39</text>
+      
+        <line x1="64" y1="81.0" x2="616" y2="81.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="56" y="85.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">3.58</text>
+      
+        <line x1="64" y1="34.0" x2="616" y2="34.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="56" y="38.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">4.77</text>
+      
+        <line x1="64" y1="222" x2="616" y2="222" stroke="#cbd5e1" stroke-width="1.5" />
+        <text x="64.0" y="254" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">100 alunos</text><text x="340.0" y="254" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">1.000 alunos</text><text x="616.0" y="254" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">5.000 alunos</text>
+        <path d="M 64.0 220.9 L 340.0 208.8 L 616.0 129.9" fill="none" stroke="#15803d" stroke-width="3" stroke-linecap="round" />
+            <circle cx="64.0" cy="220.9" r="5" fill="#15803d" stroke="#ffffff" stroke-width="2" />
+            <text x="64.0" y="235.9" text-anchor="middle" font-size="10.5" font-weight="800" fill="#15803d">0.0291ms</text>
+          
+            <circle cx="340.0" cy="208.8" r="5" fill="#15803d" stroke="#ffffff" stroke-width="2" />
+            <text x="340.0" y="223.8" text-anchor="middle" font-size="10.5" font-weight="800" fill="#15803d">0.3346ms</text>
+          
+            <circle cx="616.0" cy="129.9" r="5" fill="#15803d" stroke="#ffffff" stroke-width="2" />
+            <text x="616.0" y="144.9" text-anchor="middle" font-size="10.5" font-weight="800" fill="#15803d">2.3381ms</text>
+          <path d="M 64.0 216.8 L 340.0 200.0 L 616.0 69.9" fill="none" stroke="#e85b20" stroke-width="3" stroke-linecap="round" />
+            <circle cx="64.0" cy="216.8" r="5" fill="#e85b20" stroke="#ffffff" stroke-width="2" />
+            
+          
+            <circle cx="340.0" cy="200.0" r="5" fill="#e85b20" stroke="#ffffff" stroke-width="2" />
+            <text x="340.0" y="191.0" text-anchor="middle" font-size="10.5" font-weight="800" fill="#e85b20">0.5581ms</text>
+          
+            <circle cx="616.0" cy="69.9" r="5" fill="#e85b20" stroke="#ffffff" stroke-width="2" />
+            <text x="616.0" y="60.9" text-anchor="middle" font-size="10.5" font-weight="800" fill="#e85b20">3.8628ms</text>
+          <path d="M 64.0 212.2 L 340.0 187.0 L 616.0 67.9" fill="none" stroke="#171923" stroke-width="3" stroke-linecap="round" />
+            <circle cx="64.0" cy="212.2" r="5" fill="#171923" stroke="#ffffff" stroke-width="2" />
+            <text x="64.0" y="191.2" text-anchor="middle" font-size="10.5" font-weight="800" fill="#171923">0.2476ms</text>
+          
+            <circle cx="340.0" cy="187.0" r="5" fill="#171923" stroke="#ffffff" stroke-width="2" />
+            <text x="340.0" y="166.0" text-anchor="middle" font-size="10.5" font-weight="800" fill="#171923">0.8888ms</text>
+          
+            <circle cx="616.0" cy="67.9" r="5" fill="#171923" stroke="#ffffff" stroke-width="2" />
+            <text x="616.0" y="46.9" text-anchor="middle" font-size="10.5" font-weight="800" fill="#171923">3.9126ms</text>
+          
+      </svg>
+    </div>
+  
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3>Comparativo de Tempo Médio: Lookup &amp; Ofensiva (ms)</h3>
+        <div class="legend">
+          <span><i class="dot dot-before"></i>XP Sort (p50)</span>
+          <span><i class="dot dot-after"></i>Streak Sort (p50)</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 680 270" class="svg-chart" role="img" aria-label="Comparativo de Tempo Médio: Lookup &amp; Ofensiva (ms)">
+        
+        <line x1="58" y1="214.0" x2="656" y2="214.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="218.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0.0</text>
+      
+        <line x1="58" y1="169.5" x2="656" y2="169.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="173.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0.7</text>
+      
+        <line x1="58" y1="125.0" x2="656" y2="125.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="129.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">1.3</text>
+      
+        <line x1="58" y1="80.5" x2="656" y2="80.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="84.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">2.0</text>
+      
+        <line x1="58" y1="36.0" x2="656" y2="36.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="40.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">2.7</text>
+      
+        <line x1="58" y1="214" x2="656" y2="214" stroke="#cbd5e1" stroke-width="1.5" />
+        
+        <rect x="106.7" y="212.1" width="46.0" height="2.0" rx="6" fill="#94a3b8" />
+        <text x="129.7" y="206.1" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">0.0291 ms</text>
+        <rect x="162.7" y="212.3" width="46.0" height="2.0" rx="6" fill="#e85b20" />
+        <text x="185.7" y="206.3" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">0.0256 ms</text>
+        <text x="157.7" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">100 alunos</text>
+      
+        <rect x="306.0" y="191.8" width="46.0" height="22.2" rx="6" fill="#94a3b8" />
+        <text x="329.0" y="185.8" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">0.3346 ms</text>
+        <rect x="362.0" y="191.7" width="46.0" height="22.3" rx="6" fill="#e85b20" />
+        <text x="385.0" y="185.7" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">0.3368 ms</text>
+        <text x="357.0" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">1.000 alunos</text>
+      
+        <rect x="505.3" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="528.3" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">2.3381 ms</text>
+        <rect x="561.3" y="62.6" width="46.0" height="151.4" rx="6" fill="#e85b20" />
+        <text x="584.3" y="56.6" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">2.2863 ms</text>
+        <text x="556.3" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">5.000 alunos</text>
+      
+      </svg>
+    </div>
+  
+    </section>
+
+    <section class="table-card">
+      <h3>Resultados Detalhados dos Micro-Benchmarks</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Operação / Escala</th>
+            <th class="num">Iterações</th>
+            <th class="num">Média (ms)</th>
+            <th class="num">p50 (ms)</th>
+            <th class="num">p95 (ms)</th>
+            <th class="num">p99 (ms)</th>
+            <th class="num">Throughput</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Lookup Lição Linear (Antes)</strong></td>
+            <td class="num">5000</td>
+            <td class="num">0.0034</td>
+            <td class="num">0.0025</td>
+            <td class="num">0.0044</td>
+            <td class="num">0.0143</td>
+            <td class="num">293 242,2 ops/s</td>
+          </tr>
+          <tr>
+            <td><strong>Lookup Lição O(1) (Depois)</strong></td>
+            <td class="num">5000</td>
+            <td class="num">0.0009</td>
+            <td class="num">0.0007</td>
+            <td class="num">0.0011</td>
+            <td class="num">0.0022</td>
+            <td class="num">1 054 238,2 ops/s</td>
+          </tr>
+          <tr>
+            <td><strong>Mapa · Posicionamento Corujas (3 Capítulos)</strong></td>
+            <td class="num">5000</td>
+            <td class="num">0.0046</td>
+            <td class="num">0.0015</td>
+            <td class="num">0.0091</td>
+            <td class="num">0.0183</td>
+            <td class="num">215 906,5 ops/s</td>
+          </tr>
+          <tr>
+            <td><strong>Ranking · 100 alunos (XP)</strong></td>
+            <td class="num">500</td>
+            <td class="num">0.0644</td>
+            <td class="num">0.0291</td>
+            <td class="num">0.1321</td>
+            <td class="num">0.2476</td>
+            <td class="num">15 520,3 ops/s</td>
+          </tr>
+          <tr>
+            <td><strong>Ranking · 1.000 alunos (XP)</strong></td>
+            <td class="num">150</td>
+            <td class="num">0.38</td>
+            <td class="num">0.3346</td>
+            <td class="num">0.5581</td>
+            <td class="num">0.8888</td>
+            <td class="num">2631,8 ops/s</td>
+          </tr>
+          <tr>
+            <td><strong>Ranking · 5.000 alunos (XP)</strong></td>
+            <td class="num">40</td>
+            <td class="num">2.6997</td>
+            <td class="num">2.3381</td>
+            <td class="num">3.8628</td>
+            <td class="num">3.9126</td>
+            <td class="num">370,4 ops/s</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="table-card">
+      <h3>Otimizações de Renderização UI Aplicadas</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Superfície</th>
+            <th>Problema Resolvido</th>
+            <th>Técnica Aplicada</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Mapa de Aprendizagem</strong></td>
+            <td>Hover em 1 nó/coruja re-renderizava todos os 3 capítulos, paths SVG e 17 nós + corujas</td>
+            <td>Componentes isolados em <code>React.memo</code> (<code>ChapterSection</code>, <code>MapNode</code>, <code>MapOwlMarker</code>, <code>ChapterWindingPath</code>), <code>useMemo</code> nas colocações e <code>.chapter-perf-section</code> com <code>content-visibility: auto</code></td>
+          </tr>
+          <tr>
+            <td><strong>Ranking Global</strong></td>
+            <td>Flash de loading ao alternar abas XP/Ofensiva + re-render de linhas inalteradas</td>
+            <td><code>placeholderData: (prev) =&gt; prev</code> no React Query + <code>LeaderboardRow</code> em <code>React.memo</code> + ordenação server-side</td>
+          </tr>
+          <tr>
+            <td><strong>Perfil do Utilizador</strong></td>
+            <td>Recálculo de lições, conquistas e atividade em cada tecla nos modais de edição</td>
+            <td><code>useMemo</code> nas listas derivadas + cache partilhado de <code>activities</code> entre estatísticas e histórico</td>
+          </tr>
+          <tr>
+            <td><strong>Inspector Coruja (SVG)</strong></td>
+            <td>Reconciliação desnecessária de mais de 40 nós SVG em cada re-renderização do pai</td>
+            <td><code>PrologOwl</code> envolvido em <code>React.memo</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  
+    <footer class="meta-row">
+      <span>Gerado em 26/12/2026, 23:36:05</span>
+      <span>Testes reais: Vitest/Node Test (37/37 aprovados) · Vite 8 Build · Benchmarks Node.js + Chromium Headless</span>
+    </footer>
+  </main>
+</body>
+</html>

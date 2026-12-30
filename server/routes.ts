@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   ACHIEVEMENT_DEFINITIONS,
   MISSION_DEFINITIONS,
+  getLessonWithStatusById,
 } from '../src/services/repositories/courseCatalog.ts';
 import {
   getLeagueById,
@@ -37,7 +38,10 @@ import {
   getCompetitionWindow,
   getGlobalLeaderboard,
   getMissionProgressSnapshot,
+  invalidateLeaderboardCache,
+  invalidateUserCache,
   readProgressOrInit,
+  readUserActivitiesCached,
   reconcileAchievements,
   reconcileMissions,
   safePhotoURL,
@@ -162,8 +166,10 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
 
   try {
     const { uid, idToken } = req.auth!;
-    const existing = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    const [existing, progress] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+    ]);
 
     const updates: Record<string, unknown> = {};
     const updateMask: string[] = [];
@@ -244,6 +250,15 @@ apiRouter.patch('/users/me', async (req: AuthedRequest, res) => {
     }
 
     await fsCommit(writes, idToken);
+    invalidateUserCache(uid);
+    if (
+      parsed.data.displayName !== undefined ||
+      parsed.data.username !== undefined ||
+      parsed.data.avatarKey !== undefined ||
+      parsed.data.photoURL !== undefined
+    ) {
+      invalidateLeaderboardCache();
+    }
     res.json(toPublicUser(merged));
   } catch (error) {
     handleRouteError(res, error);
@@ -279,6 +294,7 @@ apiRouter.post('/users/me/onboarding', async (req: AuthedRequest, res) => {
       ],
       idToken
     );
+    invalidateUserCache(uid);
 
     res.json(
       toPublicUser({
@@ -299,14 +315,7 @@ apiRouter.get('/users/me/stats', async (req: AuthedRequest, res) => {
     const { uid, idToken } = req.auth!;
     const [progress, activityDocs] = await Promise.all([
       readProgressOrInit(uid, idToken),
-      fsRunQuery<{ kind?: string; createdAt?: string }>({
-        parentPath: `users/${uid}`,
-        collectionId: 'activities',
-        whereField: 'userId',
-        whereValue: uid,
-        limit: 50,
-        idToken,
-      }),
+      readUserActivitiesCached(uid, idToken),
     ]);
 
     const streak = computeStreakSnapshot({
@@ -331,26 +340,13 @@ apiRouter.get('/users/me/stats', async (req: AuthedRequest, res) => {
 apiRouter.get('/users/me/activity', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    const docs = await fsRunQuery<{
-      activityId?: string;
-      _docId?: string;
-      kind: ActivityItem['kind'];
-      message: string;
-      createdAt?: string;
-    }>({
-      parentPath: `users/${uid}`,
-      collectionId: 'activities',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 25,
-      idToken,
-    });
+    const docs = await readUserActivitiesCached(uid, idToken);
 
     const items: ActivityItem[] = docs.map((raw) => {
       const createdIso = raw.createdAt ?? new Date().toISOString();
       return {
         id: raw.activityId ?? raw._docId ?? `act_${Date.now()}`,
-        kind: raw.kind,
+        kind: (raw.kind ?? 'lesson') as ActivityItem['kind'],
         message: raw.message ?? '',
         createdAt: createdIso,
         timestampLabel: formatRelativePt(createdIso),
@@ -380,6 +376,7 @@ apiRouter.post('/users/me/hearts/restore', async (req: AuthedRequest, res) => {
       ],
       idToken
     );
+    invalidateUserCache(uid);
     res.json(toUserStats(nextProgress));
   } catch (error) {
     handleRouteError(res, error);
@@ -431,6 +428,8 @@ apiRouter.post('/users/me/reset', async (req: AuthedRequest, res) => {
       ],
       idToken
     );
+    invalidateUserCache(uid);
+    invalidateLeaderboardCache();
 
     res.json({ ok: true });
   } catch (error) {
@@ -458,15 +457,14 @@ apiRouter.get('/lessons/:lessonId', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
     const progress = await readProgressOrInit(uid, idToken);
-    const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
-    for (const ch of course.chapters) {
-      for (const u of ch.units) {
-        const found = u.lessons.find((l) => l.id === lessonId);
-        if (found) {
-          res.json(found);
-          return;
-        }
-      }
+    const found = getLessonWithStatusById(
+      lessonId,
+      progress.completedLessonIds,
+      progress.claimedBonusIds
+    );
+    if (found) {
+      res.json(found);
+      return;
     }
     res.status(404).json({ error: 'Lição não encontrada.' });
   } catch (error) {
@@ -521,15 +519,11 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
       ]);
 
     const profile = existingProfile ?? (await ensureUserProvisioned(req.auth!));
-    const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
-
-    let lesson = null;
-    for (const ch of course.chapters) {
-      for (const u of ch.units) {
-        const found = u.lessons.find((l) => l.id === lessonId);
-        if (found) lesson = found;
-      }
-    }
+    const lesson = getLessonWithStatusById(
+      lessonId,
+      progress.completedLessonIds,
+      progress.claimedBonusIds
+    );
 
     if (!lesson || lesson.kind === 'special') {
       res.status(404).json({ error: 'Lição não encontrada.' });
@@ -630,6 +624,8 @@ apiRouter.post('/lessons/:lessonId/attempts', async (req: AuthedRequest, res) =>
     writes.push(...missionResult.writes, ...achResult.writes);
 
     await fsCommit(writes, idToken);
+    invalidateUserCache(uid);
+    invalidateLeaderboardCache();
 
     const nowIso = new Date().toISOString();
     res.json({
@@ -672,8 +668,26 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
 
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    const [profile, progress, existingMissionDocs, existingAchDocs] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+      fsRunQuery<StoredMission>({
+        parentPath: `users/${uid}`,
+        collectionId: 'missions',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 30,
+        idToken,
+      }),
+      fsRunQuery<StoredAchievement>({
+        parentPath: `users/${uid}`,
+        collectionId: 'achievements',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 30,
+        idToken,
+      }),
+    ]);
 
     if (progress.claimedBonusIds.includes(lessonId)) {
       res.json({ xpEarned: 0, stats: toUserStats(progress) });
@@ -705,23 +719,7 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       claimedBonusIds: [...progress.claimedBonusIds, lessonId].slice(0, 20),
     };
 
-    const existingMissionDocs = await fsRunQuery<StoredMission>({
-      parentPath: `users/${uid}`,
-      collectionId: 'missions',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const missionMap = new Map(existingMissionDocs.map((m) => [m.missionId, m]));
-    const existingAchDocs = await fsRunQuery<StoredAchievement>({
-      parentPath: `users/${uid}`,
-      collectionId: 'achievements',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const achMap = new Map(existingAchDocs.map((a) => [a.achievementId, a]));
     const missionResult = reconcileMissions(uid, nextProgress, missionMap);
     const achResult = reconcileAchievements(uid, nextProgress, achMap);
@@ -747,6 +745,8 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
       ],
       idToken
     );
+    invalidateUserCache(uid);
+    invalidateLeaderboardCache();
 
     res.json({ xpEarned, stats: toUserStats(nextProgress) });
   } catch (error) {
@@ -757,15 +757,17 @@ apiRouter.post('/lessons/:lessonId/claim-bonus', async (req: AuthedRequest, res)
 apiRouter.get('/missions', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    const progress = await readProgressOrInit(uid, idToken);
-    const docs = await fsRunQuery<StoredMission>({
-      parentPath: `users/${uid}`,
-      collectionId: 'missions',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
+    const [progress, docs] = await Promise.all([
+      readProgressOrInit(uid, idToken),
+      fsRunQuery<StoredMission>({
+        parentPath: `users/${uid}`,
+        collectionId: 'missions',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 30,
+        idToken,
+      }),
+    ]);
     const map = new Map(docs.map((m) => [m.missionId, m]));
     const reconciled = reconcileMissions(uid, progress, map);
 
@@ -794,9 +796,27 @@ apiRouter.post('/missions/:missionId/claim', async (req: AuthedRequest, res) => 
 
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
-    const existing = await fsGetDoc<StoredMission>(`users/${uid}/missions/${missionId}`, idToken);
+    const [profile, progress, existing, existingMissionDocs, existingAchDocs] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+      fsGetDoc<StoredMission>(`users/${uid}/missions/${missionId}`, idToken),
+      fsRunQuery<StoredMission>({
+        parentPath: `users/${uid}`,
+        collectionId: 'missions',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 30,
+        idToken,
+      }),
+      fsRunQuery<StoredAchievement>({
+        parentPath: `users/${uid}`,
+        collectionId: 'achievements',
+        whereField: 'userId',
+        whereValue: uid,
+        limit: 30,
+        idToken,
+      }),
+    ]);
 
     if (existing?.status === 'claimed') {
       res.status(409).json({ error: 'Esta recompensa já foi resgatada.' });
@@ -830,14 +850,6 @@ apiRouter.post('/missions/:missionId/claim', async (req: AuthedRequest, res) => 
       sessionXp: progress.sessionXp + def.xpReward,
     };
 
-    const existingMissionDocs = await fsRunQuery<StoredMission>({
-      parentPath: `users/${uid}`,
-      collectionId: 'missions',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const missionMap = new Map(existingMissionDocs.map((m) => [m.missionId, m]));
     missionMap.set(missionId, {
       missionId,
@@ -847,14 +859,6 @@ apiRouter.post('/missions/:missionId/claim', async (req: AuthedRequest, res) => 
       claimedAt,
     });
 
-    const existingAchDocs = await fsRunQuery<StoredAchievement>({
-      parentPath: `users/${uid}`,
-      collectionId: 'achievements',
-      whereField: 'userId',
-      whereValue: uid,
-      limit: 30,
-      idToken,
-    });
     const achMap = new Map(existingAchDocs.map((a) => [a.achievementId, a]));
 
     const missionResult = reconcileMissions(uid, nextProgress, missionMap);
@@ -897,6 +901,8 @@ apiRouter.post('/missions/:missionId/claim', async (req: AuthedRequest, res) => 
     }
 
     await fsCommit(writes, idToken);
+    invalidateUserCache(uid);
+    invalidateLeaderboardCache();
 
     res.json({
       mission: { missionId, progress: def.target, status: 'claimed', claimedAt },
@@ -958,8 +964,10 @@ apiRouter.get('/leaderboard/global', async (req: AuthedRequest, res) => {
 
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    const [profile, progress] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+    ]);
     const data = await getGlobalLeaderboard(profile, progress, sortParam as RankingMetric, idToken);
     res.json(data);
   } catch (error) {
@@ -970,8 +978,10 @@ apiRouter.get('/leaderboard/global', async (req: AuthedRequest, res) => {
 apiRouter.get('/competitions/active', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    const [profile, progress] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+    ]);
     const competition = getCompetitionWindow();
     const group = await buildCompetitionGroup(profile, progress, idToken);
     res.json({ competition, group });
@@ -983,8 +993,10 @@ apiRouter.get('/competitions/active', async (req: AuthedRequest, res) => {
 apiRouter.post('/competitions/active/settle', async (req: AuthedRequest, res) => {
   try {
     const { uid, idToken } = req.auth!;
-    const profile = await ensureUserProvisioned(req.auth!);
-    const progress = await readProgressOrInit(uid, idToken);
+    const [profile, progress] = await Promise.all([
+      ensureUserProvisioned(req.auth!),
+      readProgressOrInit(uid, idToken),
+    ]);
     const competition = getCompetitionWindow();
     const group = await buildCompetitionGroup(profile, progress, idToken);
     const currentParticipant = group.participants.find((p) => p.isCurrentUser);
@@ -1028,6 +1040,8 @@ apiRouter.post('/competitions/active/settle', async (req: AuthedRequest, res) =>
       ],
       idToken
     );
+    invalidateUserCache(uid);
+    invalidateLeaderboardCache();
 
     const nextGroup = await buildCompetitionGroup(profile, nextProgress, idToken);
     res.json({
@@ -1059,6 +1073,7 @@ apiRouter.post('/competitions/challenges', async (req: AuthedRequest, res) => {
       ],
       idToken
     );
+    invalidateUserCache(uid);
     res.json({
       sent: true,
       message: `Desafio enviado para ${parsed.data.targetUsername}!`,

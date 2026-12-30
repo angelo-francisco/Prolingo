@@ -91,6 +91,20 @@ export const PLAYGROUND_MOODS: readonly OwlMoodItem[] = [
     sound: 'pair_match',
   },
   {
+    id: 'run',
+    state: 'run',
+    label: 'Correr',
+    message: 'A correr direto ao objetivo!',
+    sound: 'owl_run',
+  },
+  {
+    id: 'fly',
+    state: 'fly',
+    label: 'Voar',
+    message: 'Rumo a novos horizontes lógicos!',
+    sound: 'owl_fly',
+  },
+  {
     id: 'sleep',
     state: 'sleep',
     label: 'Soneca',

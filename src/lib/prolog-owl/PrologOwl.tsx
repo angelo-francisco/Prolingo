@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { DEFAULT_OWL_MESSAGES, OWL_STATE_LABELS, type OwlState } from './owlState';
 
 export type { OwlState };
@@ -22,7 +22,7 @@ export interface PrologOwlProps {
   onClick?: () => void;
 }
 
-export function PrologOwl({
+function PrologOwlBase({
   state = 'idle',
   size = 240,
   speed = 1,
@@ -43,6 +43,7 @@ export function PrologOwl({
   const isClosedEyes = state === 'sleep' || state === 'happy' || state === 'celebrate';
   const isSad = state === 'sad' || state === 'comfort';
   const isSurprised = state === 'surprised';
+  const hasIndependentFeet = state === 'walk' || state === 'run';
 
   const ariaLabel = label ?? OWL_STATE_LABELS[state];
 
@@ -75,20 +76,110 @@ export function PrologOwl({
         xmlns="http://www.w3.org/2000/svg"
         className="overflow-visible"
       >
+        {state === 'run' && (
+          <g className="owl-run-track" aria-hidden="true">
+            <line
+              className="owl-run-streak owl-run-streak-a"
+              x1="64"
+              y1="194"
+              x2="48"
+              y2="206"
+              stroke="#2b3a4a"
+              strokeWidth="2.75"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-run-streak owl-run-streak-a"
+              x1="136"
+              y1="194"
+              x2="152"
+              y2="206"
+              stroke="#2b3a4a"
+              strokeWidth="2.75"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-run-streak owl-run-streak-b"
+              x1="74"
+              y1="195"
+              x2="62"
+              y2="205"
+              stroke="#e85b20"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-run-streak owl-run-streak-b"
+              x1="126"
+              y1="195"
+              x2="138"
+              y2="205"
+              stroke="#e85b20"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
+        {state === 'fly' && (
+          <g className="owl-fly-track" aria-hidden="true">
+            <line
+              className="owl-fly-streak owl-fly-streak-a"
+              x1="60"
+              y1="152"
+              x2="18"
+              y2="194"
+              stroke="#e85b20"
+              strokeWidth="3"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-fly-streak owl-fly-streak-b"
+              x1="44"
+              y1="126"
+              x2="8"
+              y2="162"
+              stroke="#2b3a4a"
+              strokeWidth="2.75"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-fly-streak owl-fly-streak-c"
+              x1="88"
+              y1="172"
+              x2="50"
+              y2="208"
+              stroke="#e85b20"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+            />
+            <line
+              className="owl-fly-streak owl-fly-streak-b"
+              x1="74"
+              y1="184"
+              x2="44"
+              y2="212"
+              stroke="#2b3a4a"
+              strokeWidth="2.25"
+              strokeLinecap="round"
+            />
+          </g>
+        )}
+
         {showShadow && (
           <ellipse
             className="owl-shadow"
-            cx="100"
-            cy={state === 'walk' ? 198 : 192}
-            rx="48"
-            ry="8"
+            cx={state === 'fly' ? 84 : 100}
+            cy={state === 'fly' ? 202 : hasIndependentFeet ? 198 : 192}
+            rx={state === 'fly' ? 30 : 48}
+            ry={state === 'fly' ? 5 : 8}
             fill="#1f2937"
-            opacity="0.14"
+            opacity={state === 'fly' ? '0.08' : '0.14'}
           />
         )}
 
-        {/* Pés independentes do tronco no estado walk para ficarem sempre assentes no chão */}
-        {state === 'walk' && (
+        {/* Pés independentes do tronco nos estados walk e run para animarem o passo */}
+        {hasIndependentFeet && (
           <>
             <g className="owl-foot-l">
               <line
@@ -146,6 +237,38 @@ export function PrologOwl({
         )}
 
         <g className="owl-body">
+          {/* Pés recolhidos no voo diagonal para a direita */}
+          {state === 'fly' && (
+            <g className="owl-fly-feet">
+              <path
+                d="M79 180 L67 192 M109 180 L97 192"
+                stroke="#2b3a4a"
+                strokeWidth="4"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="65"
+                cy="194"
+                rx="9"
+                ry="5"
+                transform="rotate(-24 65 194)"
+                fill="#f38b1c"
+                stroke="#2b3a4a"
+                strokeWidth="3"
+              />
+              <ellipse
+                cx="95"
+                cy="194"
+                rx="9"
+                ry="5"
+                transform="rotate(-24 95 194)"
+                fill="#f38b1c"
+                stroke="#2b3a4a"
+                strokeWidth="3"
+              />
+            </g>
+          )}
+
           {/* Asas */}
           <g className="owl-wing-l">
             <path
@@ -318,3 +441,5 @@ export function PrologOwl({
     </div>
   );
 }
+
+export const PrologOwl = memo(PrologOwlBase);

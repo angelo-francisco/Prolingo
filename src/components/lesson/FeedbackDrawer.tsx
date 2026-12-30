@@ -7,6 +7,7 @@ interface FeedbackDrawerProps {
   hint?: string;
   isLast: boolean;
   submitting: boolean;
+  hideXpPenalty?: boolean;
   onContinue: () => void;
   onRetry?: () => void;
 }
@@ -16,6 +17,7 @@ export function FeedbackDrawer({
   hint,
   isLast,
   submitting,
+  hideXpPenalty = false,
   onContinue,
 }: FeedbackDrawerProps) {
   const isCorrect = evaluation.isCorrect;
@@ -52,7 +54,7 @@ export function FeedbackDrawer({
                 >
                   {isCorrect ? 'Muito bem!' : 'Resposta incorreta'}
                 </h2>
-                {!isCorrect && (
+                {!isCorrect && !hideXpPenalty && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-error-soft text-error text-xs font-extrabold tabular-nums">
                     -{WRONG_ANSWER_XP_PENALTY} XP
                   </span>

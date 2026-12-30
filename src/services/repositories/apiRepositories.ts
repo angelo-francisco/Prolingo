@@ -1,11 +1,12 @@
 import { signInWithPopup, signOut } from 'firebase/auth';
+import { CoalescedTtlCache } from '@/src/lib/perf/readCache';
 import {
   auth,
   githubProvider,
   googleProvider,
   microsoftProvider,
-} from '@/src/services/firebase';
-import { buildFirebaseSession } from './firebaseRepositories';
+} from '@/src/services/firebaseAuth';
+import { buildFirebaseSession } from './firebaseSession';
 import type {
   Achievement,
   ActivityItem,
@@ -27,44 +28,66 @@ import type { AppRepositories } from './interfaces';
 
 const API_PREFIX = '/api/v1';
 
+const apiReadCache = new CoalescedTtlCache({
+  defaultTtlMs: 8_000,
+  maxEntries: 120,
+});
+
 let previewEmptyGroup = false;
 
-async function getIdToken(): Promise<string> {
+async function getAuthContext(): Promise<{ uid: string; token: string }> {
   const user = auth.currentUser;
   if (!user) {
-    throw new Error('Sessão expirada. Inicia sessão com o Google para continuar.');
+    throw new Error('Sessão expirada. Inicia sessão para continuar.');
   }
-  return user.getIdToken();
+  const token = await user.getIdToken();
+  return { uid: user.uid, token };
 }
 
 async function apiRequest<T>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown } = {}
+  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; ttlMs?: number } = {}
 ): Promise<T> {
-  const token = await getIdToken();
-  const response = await fetch(`${API_PREFIX}${path}`, {
-    method: options.method ?? 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    },
-    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
-  });
+  const method = options.method ?? 'GET';
+  const { uid, token } = await getAuthContext();
 
-  if (!response.ok) {
-    let message = 'Não foi possível comunicar com o servidor.';
-    try {
-      const errBody = (await response.json()) as { error?: string };
-      if (typeof errBody.error === 'string' && errBody.error.trim().length > 0) {
-        message = errBody.error;
+  const execute = async (): Promise<T> => {
+    const response = await fetch(`${API_PREFIX}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+    });
+
+    if (!response.ok) {
+      let message = 'Não foi possível comunicar com o servidor.';
+      try {
+        const errBody = (await response.json()) as { error?: string };
+        if (typeof errBody.error === 'string' && errBody.error.trim().length > 0) {
+          message = errBody.error;
+        }
+      } catch {
+        // Ignore non-JSON error body
       }
-    } catch {
-      // Ignore non-JSON error body
+      throw new Error(message);
     }
-    throw new Error(message);
+
+    return (await response.json()) as T;
+  };
+
+  if (method === 'GET') {
+    return apiReadCache.getOrFetch<T>(
+      `api:${uid}:${path}`,
+      execute,
+      options.ttlMs
+    );
   }
 
-  return (await response.json()) as T;
+  const result = await execute();
+  apiReadCache.invalidatePrefix(`api:${uid}:`);
+  return result;
 }
 
 /**
@@ -82,7 +105,7 @@ export function createApiRepositories(): AppRepositories {
       },
 
       async login() {
-        throw new Error('Início de sessão por email não está ativo. Usa "Continuar com o Google".');
+        throw new Error('Início de sessão por email não está ativo. Usa Google, GitHub ou Microsoft.');
       },
 
       async loginWithProvider(provider) {
@@ -118,26 +141,28 @@ export function createApiRepositories(): AppRepositories {
           throw new Error(message);
         }
 
+        apiReadCache.clear();
         const data = (await response.json()) as { user: User };
         return {
-          session: buildFirebaseSession(result.user),
+          session: buildFirebaseSession(result.user, provider),
           user: data.user,
         };
       },
 
       async register() {
-        throw new Error('Cria a tua conta rapidamente usando "Continuar com o Google".');
+        throw new Error('Cria a tua conta rapidamente usando Google, GitHub ou Microsoft.');
       },
 
       async logout() {
+        apiReadCache.clear();
         await signOut(auth);
       },
     },
 
     user: {
-      getProfile: () => apiRequest<User>('/users/me'),
-      getStats: () => apiRequest<UserStats>('/users/me/stats'),
-      getRecentActivity: () => apiRequest<ActivityItem[]>('/users/me/activity'),
+      getProfile: () => apiRequest<User>('/users/me', { ttlMs: 12_000 }),
+      getStats: () => apiRequest<UserStats>('/users/me/stats', { ttlMs: 8_000 }),
+      getRecentActivity: () => apiRequest<ActivityItem[]>('/users/me/activity', { ttlMs: 8_000 }),
       updateProfile: (payload) =>
         apiRequest<User>('/users/me', { method: 'PATCH', body: payload }),
       completeOnboarding: (preferences) =>
@@ -148,10 +173,12 @@ export function createApiRepositories(): AppRepositories {
     },
 
     learning: {
-      getCourse: () => apiRequest<Course>('/course'),
+      getCourse: () => apiRequest<Course>('/course', { ttlMs: 12_000 }),
       getLessonById: async (lessonId) => {
         try {
-          return await apiRequest<Lesson>(`/lessons/${encodeURIComponent(lessonId)}`);
+          return await apiRequest<Lesson>(`/lessons/${encodeURIComponent(lessonId)}`, {
+            ttlMs: 15_000,
+          });
         } catch {
           return null;
         }
@@ -171,7 +198,9 @@ export function createApiRepositories(): AppRepositories {
 
     missions: {
       getMissions: () =>
-        apiRequest<{ definitions: Mission[]; userMissions: UserMission[] }>('/missions'),
+        apiRequest<{ definitions: Mission[]; userMissions: UserMission[] }>('/missions', {
+          ttlMs: 8_000,
+        }),
       claimMissionReward: (missionId) =>
         apiRequest<ClaimMissionResult>(`/missions/${encodeURIComponent(missionId)}/claim`, {
           method: 'POST',
@@ -181,18 +210,21 @@ export function createApiRepositories(): AppRepositories {
     achievements: {
       getAchievements: () =>
         apiRequest<{ definitions: Achievement[]; userAchievements: UserAchievement[] }>(
-          '/achievements'
+          '/achievements',
+          { ttlMs: 15_000 }
         ),
     },
 
     competitions: {
       getGlobalLeaderboard: (sortBy) =>
         apiRequest<GlobalLeaderboardResponse>(
-          `/leaderboard/global?sortBy=${encodeURIComponent(sortBy)}`
+          `/leaderboard/global?sortBy=${encodeURIComponent(sortBy)}`,
+          { ttlMs: 10_000 }
         ),
       async getActiveCompetition() {
         const data = await apiRequest<{ competition: Competition; group: CompetitionGroup }>(
-          '/competitions/active'
+          '/competitions/active',
+          { ttlMs: 10_000 }
         );
         if (previewEmptyGroup) {
           const me = data.group.participants.find((p) => p.isCurrentUser);

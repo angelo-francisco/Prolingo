@@ -2,11 +2,11 @@ import { signInWithPopup, signOut, type User as FirebaseUser } from 'firebase/au
 import {
   Timestamp,
   collection,
-  deleteDoc,
   doc,
   getDoc,
   getDocs,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -33,12 +33,17 @@ import {
   computeStreakOnLessonComplete,
   computeStreakSnapshot,
 } from '@/src/engine/streakEngine';
+import { CoalescedTtlCache } from '@/src/lib/perf/readCache';
+import { buildRankedLeaderboard, type RawLeaderboardRow } from '@/src/lib/perf/leaderboardSort';
 import {
   ACHIEVEMENT_DEFINITIONS,
   COURSE_CATALOG,
   MISSION_DEFINITIONS,
   PLAYABLE_LESSON_ORDER,
+  getLessonWithStatusById,
+  resolveLessonStatus,
 } from './courseCatalog';
+import { buildFirebaseSession, type FederatedProvider } from './firebaseSession';
 import type {
   ActivityItem,
   AuthSession,
@@ -66,6 +71,21 @@ import type { AppRepositories } from './interfaces';
 
 const SEASON_LABEL = 'Temporada 12 · Inverno';
 const COMPETITION_ID = 'comp-s12-w4';
+
+const fbReadCache = new CoalescedTtlCache({
+  defaultTtlMs: 12_000,
+  maxEntries: 250,
+});
+
+function invalidateFbUserCache(uid: string): void {
+  fbReadCache.invalidatePrefix(`fb:${uid}:`);
+}
+
+function invalidateFbLeaderboardCache(): void {
+  fbReadCache.invalidatePrefix('fb:leaderboard:');
+}
+
+export { buildFirebaseSession, type FederatedProvider };
 
 interface StoredProgress {
   userId: string;
@@ -394,29 +414,10 @@ function buildCourseWithStatus(completedIds: string[], claimedBonusIds: string[]
       ...chapter,
       units: chapter.units.map((unit) => ({
         ...unit,
-        lessons: unit.lessons.map((lesson) => {
-          let status: LessonStatus = 'locked';
-
-          if (lesson.kind === 'special') {
-            if (claimedSet.has(lesson.id)) {
-              status = 'completed';
-            } else if (lesson.id === 'l-estrela-2') {
-              status = completedSet.has('l-chefe-backtracking') ? 'current' : 'locked';
-            } else if (completedSet.has('l-consultas')) {
-              status = 'current';
-            } else {
-              status = 'locked';
-            }
-          } else if (completedSet.has(lesson.id)) {
-            status = 'completed';
-          } else if (lesson.id === firstUncompletedId) {
-            status = 'current';
-          } else {
-            status = 'locked';
-          }
-
-          return { ...lesson, status };
-        }),
+        lessons: unit.lessons.map((lesson) => ({
+          ...lesson,
+          status: resolveLessonStatus(lesson, completedSet, claimedSet, firstUncompletedId),
+        })),
       })),
     })),
   };
@@ -456,34 +457,101 @@ async function addActivity(
 }
 
 async function readProfile(uid: string): Promise<StoredProfile> {
-  const path = `users/${uid}`;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    if (!snap.exists()) {
-      throw new Error('Perfil não encontrado na base de dados.');
+  return fbReadCache.getOrFetch(`fb:${uid}:profile`, async () => {
+    const path = `users/${uid}`;
+    try {
+      const snap = await getDoc(doc(db, 'users', uid));
+      if (!snap.exists()) {
+        throw new Error('Perfil não encontrado na base de dados.');
+      }
+      return snap.data() as StoredProfile;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
     }
-    return snap.data() as StoredProfile;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  });
 }
 
 async function readProgress(uid: string): Promise<StoredProgress> {
-  const path = `users/${uid}/progress/summary`;
-  try {
-    const snap = await getDoc(doc(db, 'users', uid, 'progress', 'summary'));
-    if (!snap.exists()) {
-      const initial = createInitialProgress(uid);
-      await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
-        ...initial,
-        updatedAt: serverTimestamp(),
-      });
-      return initial;
+  return fbReadCache.getOrFetch(`fb:${uid}:progress`, async () => {
+    const path = `users/${uid}/progress/summary`;
+    try {
+      const snap = await getDoc(doc(db, 'users', uid, 'progress', 'summary'));
+      if (!snap.exists()) {
+        const initial = createInitialProgress(uid);
+        await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+          ...initial,
+          updatedAt: serverTimestamp(),
+        });
+        return initial;
+      }
+      return snap.data() as StoredProgress;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, path);
     }
-    return snap.data() as StoredProgress;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
-  }
+  });
+}
+
+interface CachedActivityDoc {
+  id: string;
+  kind: ActivityItem['kind'];
+  message: string;
+  createdIso: string;
+}
+
+async function readUserActivityDocs(uid: string): Promise<CachedActivityDoc[]> {
+  return fbReadCache.getOrFetch(
+    `fb:${uid}:activities`,
+    async () => {
+      const path = `users/${uid}/activities`;
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))
+        );
+        const docs: CachedActivityDoc[] = snap.docs.map((d) => {
+          const raw = d.data();
+          return {
+            id: String(raw.activityId ?? d.id),
+            kind: raw.kind as ActivityItem['kind'],
+            message: String(raw.message ?? ''),
+            createdIso: toIsoString(raw.createdAt),
+          };
+        });
+        docs.sort((a, b) => Date.parse(b.createdIso) - Date.parse(a.createdIso));
+        return docs;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.LIST, path);
+      }
+    },
+    10_000
+  );
+}
+
+async function readOrderedLeaderboardEntries(
+  sortBy: RankingMetric
+): Promise<StoredLeaderboardEntry[]> {
+  return fbReadCache.getOrFetch(
+    `fb:leaderboard:${sortBy}`,
+    async () => {
+      const orderField = sortBy === 'streak' ? 'streakDays' : 'totalXp';
+      try {
+        const snap = await getDocs(
+          query(collection(db, 'leaderboard'), orderBy(orderField, 'desc'), limit(100))
+        );
+        if (snap.docs.length > 0) {
+          return snap.docs.map((d) => d.data() as StoredLeaderboardEntry);
+        }
+      } catch {
+        // Fallback when older documents omit the ordered field or index isn't populated
+      }
+      try {
+        const snap = await getDocs(query(collection(db, 'leaderboard'), limit(100)));
+        return snap.docs.map((d) => d.data() as StoredLeaderboardEntry);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.LIST, 'leaderboard');
+      }
+    },
+    12_000
+  );
 }
 
 async function syncLeaderboardEntry(
@@ -614,35 +682,6 @@ async function ensureUserDocuments(fbUser: FirebaseUser): Promise<User> {
   return storedProfileToUser(profile);
 }
 
-export type FederatedProvider = 'google' | 'github' | 'microsoft' | 'apple';
-
-function detectFirebaseProvider(fbUser: FirebaseUser): FederatedProvider {
-  for (const info of fbUser.providerData) {
-    if (info.providerId === 'github.com') return 'github';
-    if (info.providerId === 'microsoft.com') return 'microsoft';
-    if (info.providerId === 'apple.com') return 'apple';
-    if (info.providerId === 'google.com') return 'google';
-  }
-  return 'google';
-}
-
-export function buildFirebaseSession(
-  fbUser: FirebaseUser,
-  preferredProvider?: FederatedProvider
-): AuthSession {
-  const detectedProvider = preferredProvider ?? detectFirebaseProvider(fbUser);
-
-  return {
-    userId: fbUser.uid,
-    provider: detectedProvider,
-    tokens: {
-      accessToken: fbUser.uid,
-      refreshToken: fbUser.refreshToken ?? '',
-    },
-    signedInAt: new Date().toISOString(),
-  };
-}
-
 export function createFirebaseRepositories(): AppRepositories {
   return {
     auth: {
@@ -685,6 +724,7 @@ export function createFirebaseRepositories(): AppRepositories {
       },
 
       async logout() {
+        fbReadCache.clear();
         await signOut(auth);
       },
     },
@@ -698,14 +738,15 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async getStats() {
         const uid = requireUid();
-        const [progress, actSnap] = await Promise.all([
+        const [progress, activityDocs] = await Promise.all([
           readProgress(uid),
-          getDocs(
-            query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))
-          ),
+          readUserActivityDocs(uid),
         ]);
+        const lessonTimestamps = activityDocs
+          .filter((a) => a.kind === 'lesson')
+          .map((a) => a.createdIso);
         const streak = computeStreakSnapshot({
-          lessonTimestamps: extractLessonTimestampsFromDocs(actSnap.docs),
+          lessonTimestamps,
           storedStreakDays: progress.streakDays,
           storedLongestStreakDays: progress.longestStreakDays,
         });
@@ -719,36 +760,19 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async getRecentActivity() {
         const uid = requireUid();
-        const path = `users/${uid}/activities`;
-        try {
-          const q = query(
-            collection(db, 'users', uid, 'activities'),
-            where('userId', '==', uid),
-            limit(25)
-          );
-          const snap = await getDocs(q);
-          const items = snap.docs.map((d) => {
-            const raw = d.data();
-            const createdIso = toIsoString(raw.createdAt);
-            return {
-              id: String(raw.activityId ?? d.id),
-              kind: raw.kind as ActivityItem['kind'],
-              message: String(raw.message ?? ''),
-              createdAt: createdIso,
-              timestampLabel: formatRelativePt(createdIso),
-            };
-          });
-          items.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-          return items.slice(0, 12);
-        } catch (error) {
-          handleFirestoreError(error, OperationType.LIST, path);
-        }
+        const docs = await readUserActivityDocs(uid);
+        return docs.slice(0, 12).map((d) => ({
+          id: d.id,
+          kind: d.kind,
+          message: d.message,
+          createdAt: d.createdIso,
+          timestampLabel: formatRelativePt(d.createdIso),
+        }));
       },
 
       async updateProfile(payload: UpdateProfilePayload) {
         const uid = requireUid();
-        const existing = await readProfile(uid);
-        const progress = await readProgress(uid);
+        const [existing, progress] = await Promise.all([readProfile(uid), readProgress(uid)]);
 
         const updates: Record<string, unknown> = {
           updatedAt: serverTimestamp(),
@@ -820,8 +844,10 @@ export function createFirebaseRepositories(): AppRepositories {
             progress.totalXp,
             progress.streakDays
           );
+          invalidateFbLeaderboardCache();
         }
 
+        invalidateFbUserCache(uid);
         return storedProfileToUser(merged);
       },
 
@@ -844,6 +870,7 @@ export function createFirebaseRepositories(): AppRepositories {
         }
 
         await addActivity(uid, 'level', `Meta diária configurada para ${goal} XP.`);
+        invalidateFbUserCache(uid);
 
         return storedProfileToUser({
           ...existing,
@@ -856,34 +883,35 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async resetDemoData() {
         const uid = requireUid();
-        const profile = await readProfile(uid);
+        const [profile, missionsSnap, achSnap, actSnap] = await Promise.all([
+          readProfile(uid),
+          getDocs(query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(50))),
+          getDocs(query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(50))),
+          getDocs(query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))),
+        ]);
         const freshProgress = createInitialProgress(uid);
 
         try {
-          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
+          const deleteBatch = writeBatch(db);
+          for (const snap of [missionsSnap, achSnap, actSnap]) {
+            for (const d of snap.docs) {
+              deleteBatch.delete(d.ref);
+            }
+          }
+          deleteBatch.set(doc(db, 'users', uid, 'progress', 'summary'), {
             ...freshProgress,
             updatedAt: serverTimestamp(),
           });
+          await deleteBatch.commit();
         } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
-        }
-
-        // Delete existing missions/achievements/activities first so claimed terminal locks don't block reset.
-        for (const sub of ['missions', 'achievements', 'activities'] as const) {
-          const path = `users/${uid}/${sub}`;
-          try {
-            const snap = await getDocs(query(collection(db, 'users', uid, sub), where('userId', '==', uid), limit(50)));
-            for (const d of snap.docs) {
-              await deleteDoc(d.ref);
-            }
-          } catch (error) {
-            handleFirestoreError(error, OperationType.DELETE, path);
-          }
+          handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
         }
 
         await seedMissionsAndAchievements(uid);
         await syncLeaderboardEntry(profile, freshProgress.leagueId, 0, 0, 0);
         await addActivity(uid, 'level', 'Progresso reiniciado para o Nível 1.');
+        invalidateFbUserCache(uid);
+        invalidateFbLeaderboardCache();
       },
     },
 
@@ -898,19 +926,18 @@ export function createFirebaseRepositories(): AppRepositories {
       },
 
       async getLessonById(lessonId: string): Promise<Lesson | null> {
-        const course = await this.getCourse();
-        for (const chapter of course.chapters) {
-          for (const unit of chapter.units) {
-            const found = unit.lessons.find((l) => l.id === lessonId);
-            if (found) return found;
-          }
-        }
-        return null;
+        const uid = requireUid();
+        const progress = await readProgress(uid);
+        return getLessonWithStatusById(
+          lessonId,
+          progress.completedLessonIds ?? [],
+          progress.claimedBonusIds ?? []
+        );
       },
 
       async submitLessonAttempt({ lessonId, answers, durationSeconds }) {
         const uid = requireUid();
-        const [profile, progress, missionsSnap, achSnap, actSnap] = await Promise.all([
+        const [profile, progress, missionsSnap, achSnap, activityDocs] = await Promise.all([
           readProfile(uid),
           readProgress(uid),
           getDocs(
@@ -919,19 +946,14 @@ export function createFirebaseRepositories(): AppRepositories {
           getDocs(
             query(collection(db, 'users', uid, 'achievements'), where('userId', '==', uid), limit(30))
           ),
-          getDocs(
-            query(collection(db, 'users', uid, 'activities'), where('userId', '==', uid), limit(50))
-          ),
+          readUserActivityDocs(uid),
         ]);
 
-        const course = buildCourseWithStatus(progress.completedLessonIds, progress.claimedBonusIds);
-        let lesson: Lesson | null = null;
-        for (const ch of course.chapters) {
-          for (const u of ch.units) {
-            const found = u.lessons.find((l) => l.id === lessonId);
-            if (found) lesson = found;
-          }
-        }
+        const lesson = getLessonWithStatusById(
+          lessonId,
+          progress.completedLessonIds,
+          progress.claimedBonusIds
+        );
         if (!lesson || lesson.kind === 'special') {
           throw new Error('Lição não encontrada.');
         }
@@ -972,7 +994,9 @@ export function createFirebaseRepositories(): AppRepositories {
           : [...progress.completedLessonIds, lessonId].slice(0, 50);
 
         const streakUpdate = computeStreakOnLessonComplete({
-          lessonTimestamps: extractLessonTimestampsFromDocs(actSnap.docs),
+          lessonTimestamps: activityDocs
+            .filter((a) => a.kind === 'lesson')
+            .map((a) => a.createdIso),
           storedStreakDays: progress.streakDays,
           storedLongestStreakDays: progress.longestStreakDays,
         });
@@ -1150,6 +1174,9 @@ export function createFirebaseRepositories(): AppRepositories {
           handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
         }
 
+        invalidateFbUserCache(uid);
+        invalidateFbLeaderboardCache();
+
         const nowIso = new Date().toISOString();
         return {
           attempt: {
@@ -1177,8 +1204,7 @@ export function createFirebaseRepositories(): AppRepositories {
           throw new Error('Desafio estrela não encontrado.');
         }
         const uid = requireUid();
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
+        const [profile, progress] = await Promise.all([readProfile(uid), readProgress(uid)]);
 
         if (progress.claimedBonusIds.includes(lessonId)) {
           return { xpEarned: 0, stats: storedProgressToStats(progress) };
@@ -1205,23 +1231,41 @@ export function createFirebaseRepositories(): AppRepositories {
           claimedBonusIds: [...progress.claimedBonusIds, lessonId].slice(0, 20),
         };
 
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid, 'progress', 'summary'), {
+          ...nextProgress,
+          updatedAt: serverTimestamp(),
+        });
+        const lbPayload: Record<string, unknown> = {
+          userId: profile.userId,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          leagueId: nextProgress.leagueId,
+          weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
+          totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
+          streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
+          updatedAt: serverTimestamp(),
+        };
+        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
+        const bonusActId = generateActivityId();
+        batch.set(doc(db, 'users', uid, 'activities', bonusActId), {
+          activityId: bonusActId,
+          userId: uid,
+          kind: 'xp',
+          message: `Resgataste o Desafio Estrela (+${xpEarned} XP).`,
+          createdAt: serverTimestamp(),
+        });
+
         try {
-          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
-            ...nextProgress,
-            updatedAt: serverTimestamp(),
-          });
+          await batch.commit();
         } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
         }
 
-        await syncLeaderboardEntry(
-          profile,
-          nextProgress.leagueId,
-          nextProgress.weeklyXp,
-          nextProgress.totalXp,
-          nextProgress.streakDays
-        );
-        await addActivity(uid, 'xp', `Resgataste o Desafio Estrela (+${xpEarned} XP).`);
+        invalidateFbUserCache(uid);
+        invalidateFbLeaderboardCache();
 
         return { xpEarned, stats: storedProgressToStats(nextProgress) };
       },
@@ -1241,6 +1285,7 @@ export function createFirebaseRepositories(): AppRepositories {
         } catch (error) {
           handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
         }
+        invalidateFbUserCache(uid);
         return storedProgressToStats(nextProgress);
       },
     },
@@ -1248,16 +1293,13 @@ export function createFirebaseRepositories(): AppRepositories {
     missions: {
       async getMissions() {
         const uid = requireUid();
-        const progress = await readProgress(uid);
         const path = `users/${uid}/missions`;
-        let snap;
-        try {
-          snap = await getDocs(
+        const [progress, snap] = await Promise.all([
+          readProgress(uid),
+          getDocs(
             query(collection(db, 'users', uid, 'missions'), where('userId', '==', uid), limit(30))
-          );
-        } catch (error) {
-          handleFirestoreError(error, OperationType.LIST, path);
-        }
+          ).catch((error) => handleFirestoreError(error, OperationType.LIST, path)),
+        ]);
 
         const map = new Map<string, StoredMission>();
         for (const d of snap.docs) {
@@ -1265,6 +1307,9 @@ export function createFirebaseRepositories(): AppRepositories {
         }
 
         const userMissions: UserMission[] = [];
+        const syncBatch = writeBatch(db);
+        let pendingMissionWrites = 0;
+
         for (const def of MISSION_DEFINITIONS) {
           const rec = map.get(def.id);
           if (rec?.status === 'claimed') {
@@ -1286,25 +1331,30 @@ export function createFirebaseRepositories(): AppRepositories {
           userMissions.push({ missionId: def.id, progress: nextProg, status: nextStatus });
 
           if (!rec || rec.progress !== nextProg || rec.status !== nextStatus) {
-            try {
-              if (rec) {
-                await updateDoc(doc(db, 'users', uid, 'missions', def.id), {
-                  progress: nextProg,
-                  status: nextStatus,
-                  updatedAt: serverTimestamp(),
-                });
-              } else {
-                await setDoc(doc(db, 'users', uid, 'missions', def.id), {
-                  missionId: def.id,
-                  userId: uid,
-                  progress: nextProg,
-                  status: nextStatus,
-                  updatedAt: serverTimestamp(),
-                });
-              }
-            } catch (error) {
-              handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions/${def.id}`);
+            pendingMissionWrites += 1;
+            if (rec) {
+              syncBatch.update(doc(db, 'users', uid, 'missions', def.id), {
+                progress: nextProg,
+                status: nextStatus,
+                updatedAt: serverTimestamp(),
+              });
+            } else {
+              syncBatch.set(doc(db, 'users', uid, 'missions', def.id), {
+                missionId: def.id,
+                userId: uid,
+                progress: nextProg,
+                status: nextStatus,
+                updatedAt: serverTimestamp(),
+              });
             }
+          }
+        }
+
+        if (pendingMissionWrites > 0) {
+          try {
+            await syncBatch.commit();
+          } catch (error) {
+            handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions`);
           }
         }
 
@@ -1319,20 +1369,19 @@ export function createFirebaseRepositories(): AppRepositories {
         }
 
         const missionRef = doc(db, 'users', uid, 'missions', missionId);
-        let missionSnap;
-        try {
-          missionSnap = await getDoc(missionRef);
-        } catch (error) {
-          handleFirestoreError(error, OperationType.GET, `users/${uid}/missions/${missionId}`);
-        }
+        const [missionSnap, profile, progress] = await Promise.all([
+          getDoc(missionRef).catch((error) =>
+            handleFirestoreError(error, OperationType.GET, `users/${uid}/missions/${missionId}`)
+          ),
+          readProfile(uid),
+          readProgress(uid),
+        ]);
 
         const existing = missionSnap.exists() ? (missionSnap.data() as StoredMission) : null;
         if (existing?.status === 'claimed') {
           throw new Error('Esta recompensa já foi resgatada.');
         }
 
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
         const liveProgress = Math.min(
           def.target,
           Math.max(
@@ -1346,30 +1395,6 @@ export function createFirebaseRepositories(): AppRepositories {
         }
 
         const claimedAt = new Date().toISOString();
-        const payload = {
-          missionId,
-          userId: uid,
-          progress: def.target,
-          status: 'claimed' as const,
-          claimedAt,
-          updatedAt: serverTimestamp(),
-        };
-
-        try {
-          if (existing) {
-            await updateDoc(missionRef, {
-              progress: def.target,
-              status: 'claimed',
-              claimedAt,
-              updatedAt: serverTimestamp(),
-            });
-          } else {
-            await setDoc(missionRef, payload);
-          }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions/${missionId}`);
-        }
-
         const prevLevel = progress.level;
         const newTotalXp = progress.totalXp + def.xpReward;
         const newLevel = calculateLevelFromXp(newTotalXp);
@@ -1384,26 +1409,69 @@ export function createFirebaseRepositories(): AppRepositories {
           sessionXp: progress.sessionXp + def.xpReward,
         };
 
-        try {
-          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
-            ...nextProgress,
+        const batch = writeBatch(db);
+        if (existing) {
+          batch.update(missionRef, {
+            progress: def.target,
+            status: 'claimed',
+            claimedAt,
             updatedAt: serverTimestamp(),
           });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
+        } else {
+          batch.set(missionRef, {
+            missionId,
+            userId: uid,
+            progress: def.target,
+            status: 'claimed',
+            claimedAt,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        batch.set(doc(db, 'users', uid, 'progress', 'summary'), {
+          ...nextProgress,
+          updatedAt: serverTimestamp(),
+        });
+        const lbPayload: Record<string, unknown> = {
+          userId: profile.userId,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          leagueId: nextProgress.leagueId,
+          weeklyXp: Math.max(0, Math.round(nextProgress.weeklyXp)),
+          totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
+          streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
+          updatedAt: serverTimestamp(),
+        };
+        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
+
+        const missionActId = generateActivityId();
+        batch.set(doc(db, 'users', uid, 'activities', missionActId), {
+          activityId: missionActId,
+          userId: uid,
+          kind: 'mission',
+          message: `Missão "${def.title}" concluída (+${def.xpReward} XP).`.slice(0, 200),
+          createdAt: serverTimestamp(),
+        });
+        if (leveledUp) {
+          const lvlActId = `${generateActivityId()}_lvl`;
+          batch.set(doc(db, 'users', uid, 'activities', lvlActId), {
+            activityId: lvlActId,
+            userId: uid,
+            kind: 'level',
+            message: `Subiste para o Nível ${newLevel}!`,
+            createdAt: serverTimestamp(),
+          });
         }
 
-        await syncLeaderboardEntry(
-          profile,
-          nextProgress.leagueId,
-          nextProgress.weeklyXp,
-          nextProgress.totalXp,
-          nextProgress.streakDays
-        );
-        await addActivity(uid, 'mission', `Missão "${def.title}" concluída (+${def.xpReward} XP).`);
-        if (leveledUp) {
-          await addActivity(uid, 'level', `Subiste para o Nível ${newLevel}!`);
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/missions/${missionId}`);
         }
+
+        invalidateFbUserCache(uid);
+        invalidateFbLeaderboardCache();
 
         return {
           mission: {
@@ -1463,18 +1531,11 @@ export function createFirebaseRepositories(): AppRepositories {
     competitions: {
       async getGlobalLeaderboard(sortBy: RankingMetric) {
         const uid = requireUid();
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
-
-        const realEntries: StoredLeaderboardEntry[] = [];
-        try {
-          const snap = await getDocs(query(collection(db, 'leaderboard'), limit(100)));
-          for (const d of snap.docs) {
-            realEntries.push(d.data() as StoredLeaderboardEntry);
-          }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.LIST, 'leaderboard');
-        }
+        const [profile, progress, realEntries] = await Promise.all([
+          readProfile(uid),
+          readProgress(uid),
+          readOrderedLeaderboardEntries(sortBy),
+        ]);
 
         const existingMine = realEntries.find((e) => e.userId === uid);
         const needsSync =
@@ -1495,69 +1556,43 @@ export function createFirebaseRepositories(): AppRepositories {
             progress.totalXp,
             progress.streakDays
           );
+          invalidateFbLeaderboardCache();
         }
 
-        const byUser = new Map<string, StoredLeaderboardEntry>();
-        for (const entry of realEntries) {
-          if (entry.userId) byUser.set(entry.userId, entry);
-        }
-        byUser.set(uid, {
+        const rawRows: RawLeaderboardRow[] = realEntries.map((entry) => ({
+          userId: entry.userId,
+          displayName: entry.displayName,
+          username: entry.username,
+          avatarKey: entry.avatarKey,
+          ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
+          weeklyXp: entry.weeklyXp,
+          totalXp: entry.totalXp,
+          streakDays: entry.streakDays,
+          updatedAt: toIsoString(entry.updatedAt),
+        }));
+
+        rawRows.push({
           userId: uid,
           displayName: profile.displayName,
           username: profile.username,
           avatarKey: profile.avatarKey,
           ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
-          leagueId: progress.leagueId,
           weeklyXp: progress.weeklyXp,
           totalXp: progress.totalXp,
           streakDays: progress.streakDays,
           updatedAt: new Date().toISOString(),
         });
 
-        const normalized: GlobalLeaderboardEntry[] = Array.from(byUser.values()).map((entry) => ({
-          userId: entry.userId,
-          displayName: entry.displayName,
-          username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
-          avatarKey: entry.avatarKey,
-          ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
-          totalXp:
-            typeof entry.totalXp === 'number'
-              ? Math.max(0, entry.totalXp)
-              : Math.max(0, entry.weeklyXp ?? 0),
-          streakDays: typeof entry.streakDays === 'number' ? Math.max(0, entry.streakDays) : 0,
-          position: 1,
-          isCurrentUser: entry.userId === uid,
-          updatedAt: toIsoString(entry.updatedAt),
-        }));
-
-        normalized.sort((a, b) => {
-          if (sortBy === 'streak') {
-            return (
-              b.streakDays - a.streakDays ||
-              b.totalXp - a.totalXp ||
-              a.userId.localeCompare(b.userId)
-            );
-          }
-          return (
-            b.totalXp - a.totalXp ||
-            b.streakDays - a.streakDays ||
-            a.userId.localeCompare(b.userId)
-          );
-        });
-
-        const ranked = normalized.map((entry, idx) => ({ ...entry, position: idx + 1 }));
-        return {
-          sortBy,
-          entries: ranked,
-          totalUsers: ranked.length,
-          currentUserEntry: ranked.find((e) => e.isCurrentUser) ?? null,
-        };
+        return buildRankedLeaderboard(rawRows, uid, sortBy);
       },
 
       async getActiveCompetition() {
         const uid = requireUid();
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
+        const [profile, progress, realEntries] = await Promise.all([
+          readProfile(uid),
+          readProgress(uid),
+          readOrderedLeaderboardEntries('xp'),
+        ]);
         const leagueId = progress.leagueId;
         const _league = getLeagueById(leagueId);
         void _league;
@@ -1589,17 +1624,6 @@ export function createFirebaseRepositories(): AppRepositories {
               isNewGroup: true,
             },
           };
-        }
-
-        // Load real Firestore participants globally (zero mock peers, zero PII)
-        const realEntries: StoredLeaderboardEntry[] = [];
-        try {
-          const snap = await getDocs(query(collection(db, 'leaderboard'), limit(100)));
-          for (const d of snap.docs) {
-            realEntries.push(d.data() as StoredLeaderboardEntry);
-          }
-        } catch (error) {
-          handleFirestoreError(error, OperationType.LIST, 'leaderboard');
         }
 
         const participantMap = new Map<string, CompetitionParticipant>();
@@ -1666,9 +1690,12 @@ export function createFirebaseRepositories(): AppRepositories {
 
       async simulateEndOfWeek() {
         const uid = requireUid();
-        const profile = await readProfile(uid);
-        const progress = await readProgress(uid);
-        const { competition, group } = await this.getActiveCompetition();
+        const [profile, progress, active] = await Promise.all([
+          readProfile(uid),
+          readProgress(uid),
+          this.getActiveCompetition(),
+        ]);
+        const { competition, group } = active;
         const currentParticipant = group.participants.find((p) => p.isCurrentUser);
 
         if (!currentParticipant) {
@@ -1682,22 +1709,25 @@ export function createFirebaseRepositories(): AppRepositories {
           weeklyXp: 0,
         };
 
-        try {
-          await setDoc(doc(db, 'users', uid, 'progress', 'summary'), {
-            ...nextProgress,
-            updatedAt: serverTimestamp(),
-          });
-        } catch (error) {
-          handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/progress/summary`);
-        }
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'users', uid, 'progress', 'summary'), {
+          ...nextProgress,
+          updatedAt: serverTimestamp(),
+        });
 
-        await syncLeaderboardEntry(
-          profile,
-          resolution.nextLeagueId,
-          0,
-          nextProgress.totalXp,
-          nextProgress.streakDays
-        );
+        const lbPayload: Record<string, unknown> = {
+          userId: profile.userId,
+          displayName: profile.displayName,
+          username: profile.username,
+          avatarKey: profile.avatarKey,
+          leagueId: resolution.nextLeagueId,
+          weeklyXp: 0,
+          totalXp: Math.max(0, Math.round(nextProgress.totalXp)),
+          streakDays: Math.max(0, Math.round(nextProgress.streakDays)),
+          updatedAt: serverTimestamp(),
+        };
+        if (profile.photoURL) lbPayload.photoURL = profile.photoURL;
+        batch.set(doc(db, 'leaderboard', profile.userId), lbPayload);
 
         const nextLeague = getLeagueById(resolution.nextLeagueId);
         const outcomeMessage =
@@ -1706,7 +1736,23 @@ export function createFirebaseRepositories(): AppRepositories {
             : resolution.outcome === 'demoted'
             ? `Desceste para a Liga ${nextLeague.name}. Nova semana começou.`
             : `Mantiveste-te na Liga ${nextLeague.name}.`;
-        await addActivity(uid, 'league', outcomeMessage);
+        const leagueActId = generateActivityId();
+        batch.set(doc(db, 'users', uid, 'activities', leagueActId), {
+          activityId: leagueActId,
+          userId: uid,
+          kind: 'league',
+          message: outcomeMessage,
+          createdAt: serverTimestamp(),
+        });
+
+        try {
+          await batch.commit();
+        } catch (error) {
+          handleFirestoreError(error, OperationType.WRITE, `users/${uid}/progress/summary`);
+        }
+
+        invalidateFbUserCache(uid);
+        invalidateFbLeaderboardCache();
 
         const nextData = await this.getActiveCompetition();
         return {
@@ -1723,6 +1769,7 @@ export function createFirebaseRepositories(): AppRepositories {
         }
         const uid = requireUid();
         await addActivity(uid, 'league', `Enviaste um desafio amigável a ${cleanTarget}.`);
+        invalidateFbUserCache(uid);
         return {
           sent: true,
           message: `Desafio enviado para ${cleanTarget}!`,

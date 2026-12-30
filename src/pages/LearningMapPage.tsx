@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Check, Flame, Lock, Play, Star, Trophy, Zap } from 'lucide-react';
 import {
@@ -9,12 +9,14 @@ import {
 } from '@/src/hooks/queries';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
+import { WhiteIrisOverlay } from '@/src/components/ui/WhiteIrisOverlay';
 import {
   PrologOwl,
   computeChapterOwlPlacements,
   stripLessonNumber,
   type MapOwlPlacement,
 } from '@/src/lib/prolog-owl';
+import { playSound } from '@/src/lib/soundEffects';
 import { useUiStore } from '@/src/stores/uiStore';
 import { formatNumberPt } from '@/src/engine/levelEngine';
 import { ROUTES } from '@/src/types/navigation';
@@ -30,34 +32,47 @@ function getNodeCenter(offset: Lesson['offset'], index: number): { x: number; y:
   return { x, y };
 }
 
-function ChapterWindingPath({ lessons, totalHeight }: { lessons: Lesson[]; totalHeight: number }) {
-  if (lessons.length < 2) return null;
-
-  const points = lessons.map((lesson, idx) => ({
-    ...getNodeCenter(lesson.offset, idx),
-    completed: lesson.status === 'completed',
-  }));
-
-  const fullPath = points
-    .map((pt, idx) => {
-      if (idx === 0) return `M ${pt.x} ${pt.y}`;
-      const prev = points[idx - 1];
-      const midY = (prev.y + pt.y) / 2;
-      return `C ${prev.x} ${midY}, ${pt.x} ${midY}, ${pt.x} ${pt.y}`;
-    })
-    .join(' ');
-
-  const completedSegments: string[] = [];
-  for (let i = 1; i < points.length; i += 1) {
-    if (points[i - 1].completed) {
-      const prev = points[i - 1];
-      const cur = points[i];
-      const midY = (prev.y + cur.y) / 2;
-      completedSegments.push(
-        `M ${prev.x} ${prev.y} C ${prev.x} ${midY}, ${cur.x} ${midY}, ${cur.x} ${cur.y}`
-      );
+const ChapterWindingPath = memo(function ChapterWindingPath({
+  lessons,
+  totalHeight,
+}: {
+  lessons: Lesson[];
+  totalHeight: number;
+}) {
+  const { fullPath, completedSegments } = useMemo(() => {
+    if (lessons.length < 2) {
+      return { fullPath: '', completedSegments: [] as string[] };
     }
-  }
+    const points = lessons.map((lesson, idx) => ({
+      ...getNodeCenter(lesson.offset, idx),
+      completed: lesson.status === 'completed',
+    }));
+
+    const full = points
+      .map((pt, idx) => {
+        if (idx === 0) return `M ${pt.x} ${pt.y}`;
+        const prev = points[idx - 1];
+        const midY = (prev.y + pt.y) / 2;
+        return `C ${prev.x} ${midY}, ${pt.x} ${midY}, ${pt.x} ${pt.y}`;
+      })
+      .join(' ');
+
+    const completed: string[] = [];
+    for (let i = 1; i < points.length; i += 1) {
+      if (points[i - 1].completed) {
+        const prev = points[i - 1];
+        const cur = points[i];
+        const midY = (prev.y + cur.y) / 2;
+        completed.push(
+          `M ${prev.x} ${prev.y} C ${prev.x} ${midY}, ${cur.x} ${midY}, ${cur.x} ${cur.y}`
+        );
+      }
+    }
+
+    return { fullPath: full, completedSegments: completed };
+  }, [lessons]);
+
+  if (lessons.length < 2) return null;
 
   return (
     <svg
@@ -74,7 +89,298 @@ function ChapterWindingPath({ lessons, totalHeight }: { lessons: Lesson[]; total
       ))}
     </svg>
   );
-}
+});
+
+const MapOwlMarker = memo(function MapOwlMarker({
+  placement,
+  isHovered,
+  onHoverChange,
+}: {
+  placement: MapOwlPlacement;
+  isHovered: boolean;
+  onHoverChange: (lessonId: string | null, expectedId?: string) => void;
+}) {
+  const nodeCenter = getNodeCenter(
+    placement.isOuter ? 'center' : placement.side === 'right' ? 'left' : 'right',
+    placement.rowIndex
+  );
+
+  const owlX = placement.isOuter
+    ? placement.side === 'right'
+      ? MAP_WIDTH + 68
+      : -68
+    : placement.side === 'right'
+    ? 282
+    : 78;
+
+  const showBubble = placement.bubbleMode === 'always' || isHovered;
+  const bubblePosClass =
+    placement.bubblePosition === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
+
+  return (
+    <div
+      className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+        isHovered ? 'z-30' : 'z-10'
+      } ${placement.isOuter ? 'hidden md:flex' : 'flex'} flex-col items-center`}
+      style={{ left: owlX, top: nodeCenter.y }}
+      onMouseEnter={
+        placement.bubbleMode === 'hover' ? () => onHoverChange(placement.lessonId) : undefined
+      }
+      onMouseLeave={
+        placement.bubbleMode === 'hover'
+          ? () => onHoverChange(null, placement.lessonId)
+          : undefined
+      }
+    >
+      <div className="relative flex flex-col items-center">
+        <div
+          className={`absolute ${bubblePosClass} left-1/2 -translate-x-1/2 w-40 rounded-2xl bg-surface border-2 border-[#2b3a4a] shadow-[0_3px_0_#2b3a4a] px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-ink pointer-events-none transition-opacity duration-150 ${
+            showBubble ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          {placement.message}
+        </div>
+        <PrologOwl
+          state={placement.state}
+          size={placement.size}
+          message=""
+          showShadow={true}
+          label={`Inspetor Coruja (${placement.state})`}
+        />
+      </div>
+    </div>
+  );
+});
+
+const MapNode = memo(function MapNode({
+  lesson,
+  rowIndex,
+  isHovered,
+  onSelect,
+  onHoverChange,
+}: {
+  lesson: Lesson;
+  rowIndex: number;
+  isHovered: boolean;
+  onSelect: (lesson: Lesson) => void;
+  onHoverChange: (lessonId: string | null, expectedId?: string) => void;
+}) {
+  const isCompleted = lesson.status === 'completed';
+  const isCurrent = lesson.status === 'current';
+  const isLocked = lesson.status === 'locked';
+  const isSpecial = lesson.kind === 'special';
+  const isBoss = lesson.kind === 'boss';
+  const center = getNodeCenter(lesson.offset, rowIndex);
+  const cleanTitle = stripLessonNumber(lesson.title);
+  const cleanShortLabel = stripLessonNumber(lesson.shortLabel);
+  const statusText = isCompleted ? 'Concluído' : isCurrent ? 'Disponível' : 'Bloqueado';
+  const statusColor = isCompleted
+    ? 'text-success'
+    : isCurrent
+    ? 'text-primary'
+    : 'text-muted';
+  const showBelow = rowIndex === 0;
+
+  return (
+    <div
+      className={`absolute -translate-x-1/2 -translate-y-1/2 ${
+        isHovered ? 'z-50' : 'z-20'
+      }`}
+      style={{ left: center.x, top: center.y }}
+      onMouseEnter={() => onHoverChange(lesson.id)}
+      onMouseLeave={() => onHoverChange(null, lesson.id)}
+    >
+      {/* Anchor wrapper strictly wraps the circle so its geometric center sits at (center.x, center.y). */}
+      <div className="relative flex items-center justify-center">
+        {isCurrent && !isHovered && (
+          <span className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-surface text-primary shadow-soft whitespace-nowrap pointer-events-none">
+            {isSpecial ? 'Bónus disponível' : 'Começar agora'}
+          </span>
+        )}
+
+        {isHovered && (
+          <div
+            role="tooltip"
+            className={`absolute left-1/2 -translate-x-1/2 z-40 w-56 bg-surface rounded-2xl shadow-float border border-border-hairline px-4 py-3 text-left pointer-events-none animate-pop-in ${
+              showBelow ? 'top-full mt-12' : 'bottom-full mb-10'
+            }`}
+          >
+            <p className={`text-[10px] font-extrabold uppercase tracking-wider ${statusColor}`}>
+              {statusText}
+            </p>
+            <p className="font-display text-sm font-bold text-ink leading-snug mt-0.5">
+              {cleanTitle}
+            </p>
+            <p className="text-xs font-bold text-muted tabular-nums mt-1.5">
+              +{lesson.xpReward} XP
+              {lesson.kind !== 'special'
+                ? ` · ${lesson.questions.length} exercícios · ~${lesson.estimatedMinutes} min`
+                : ' · Recompensa especial'}
+            </p>
+          </div>
+        )}
+
+        {isCurrent && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full bg-primary/25 animate-pulse-ring pointer-events-none"
+          />
+        )}
+
+        <button
+          type="button"
+          onClick={() => onSelect(lesson)}
+          onFocus={() => onHoverChange(lesson.id)}
+          onBlur={() => onHoverChange(null, lesson.id)}
+          aria-label={`${cleanTitle} (${
+            isCompleted ? 'Concluído' : isCurrent ? 'Atual' : 'Bloqueado'
+          }) · +${lesson.xpReward} XP`}
+          className={`relative z-10 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 cursor-pointer ${
+            isCompleted
+              ? 'node-success w-16 h-16 bg-success text-white'
+              : isSpecial && isCurrent
+              ? 'node-special w-20 h-20 text-white'
+              : isSpecial && isLocked
+              ? 'node-locked w-16 h-16 bg-surface text-muted'
+              : isCurrent
+              ? 'node-primary w-20 h-20 bg-primary text-white'
+              : isBoss
+              ? 'node-locked w-[76px] h-[76px] bg-surface text-muted'
+              : 'node-locked w-16 h-16 bg-surface text-muted'
+          }`}
+        >
+          {isCompleted ? (
+            <Check className="w-8 h-8 stroke-[3]" />
+          ) : isSpecial ? (
+            isCurrent ? (
+              <Star className="w-8 h-8 fill-white" />
+            ) : (
+              <Lock className="w-6 h-6" />
+            )
+          ) : isBoss ? (
+            <Trophy className={`w-8 h-8 ${isCurrent ? 'text-white' : 'text-amber-600/70'}`} />
+          ) : isCurrent ? (
+            <Play className="w-9 h-9 fill-white ml-1" />
+          ) : (
+            <Lock className="w-6 h-6" />
+          )}
+        </button>
+
+        <span
+          className={`absolute top-full mt-2.5 left-1/2 -translate-x-1/2 text-xs font-extrabold px-3.5 py-1 rounded-full bg-surface shadow-soft whitespace-nowrap pointer-events-none ${
+            isCompleted
+              ? 'text-success'
+              : isSpecial && isCurrent
+              ? 'text-butter-ink bg-surface-butter'
+              : isLocked
+              ? 'text-muted'
+              : 'text-ink'
+          }`}
+        >
+          {cleanShortLabel}
+        </span>
+      </div>
+    </div>
+  );
+});
+
+const ChapterSection = memo(function ChapterSection({
+  chapter,
+  chapterIndex,
+  reloadSeed,
+  hoveredLessonId,
+  hoveredOwlId,
+  onSelectLesson,
+  onHoverLesson,
+  onHoverOwl,
+}: {
+  chapter: Chapter;
+  chapterIndex: number;
+  reloadSeed: number;
+  hoveredLessonId: string | null;
+  hoveredOwlId: string | null;
+  onSelectLesson: (lesson: Lesson) => void;
+  onHoverLesson: (lessonId: string | null, expectedId?: string) => void;
+  onHoverOwl: (lessonId: string | null, expectedId?: string) => void;
+}) {
+  const chapterLessons = useMemo(
+    () => chapter.units.flatMap((u) => u.lessons),
+    [chapter.units]
+  );
+  const chapterCompleted = useMemo(
+    () => chapterLessons.filter((l) => l.status === 'completed').length,
+    [chapterLessons]
+  );
+  const owlPlacements = useMemo(
+    () => computeChapterOwlPlacements(chapterLessons, chapterIndex, reloadSeed),
+    [chapterLessons, chapterIndex, reloadSeed]
+  );
+
+  const isAltBg = chapterIndex % 2 === 1;
+  const totalHeight = Math.max(ROW_HEIGHT, chapterLessons.length * ROW_HEIGHT);
+  const badgeColor =
+    chapterIndex === 0
+      ? 'text-primary'
+      : chapterIndex === 1
+      ? 'text-warning'
+      : 'text-ink';
+
+  return (
+    <section
+      aria-label={chapter.kicker}
+      className={`chapter-perf-section w-full pt-12 pb-24 px-4 overflow-x-clip ${
+        chapterIndex > 0 ? 'border-t border-border-hairline' : ''
+      } ${isAltBg ? 'bg-surface-subtle/50' : ''}`}
+    >
+      <div className="max-w-xl mx-auto text-center flex flex-col items-center gap-2 mb-10">
+        <span
+          className={`text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1.5 rounded-full bg-surface shadow-soft ${badgeColor}`}
+        >
+          {chapter.kicker}
+        </span>
+        {chapterIndex === 0 ? (
+          <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink text-balance mt-1">
+            {chapter.title}
+          </h1>
+        ) : (
+          <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink text-balance mt-1">
+            {chapter.title}
+          </h2>
+        )}
+        <p className="text-sm sm:text-base font-medium text-muted">
+          {chapterCompleted} de {chapterLessons.length} concluídos ·{' '}
+          <code className="font-code text-xs sm:text-sm text-primary font-semibold">
+            {chapter.queryTag}
+          </code>
+        </p>
+      </div>
+
+      <div className="relative mx-auto" style={{ width: MAP_WIDTH, height: totalHeight }}>
+        <ChapterWindingPath lessons={chapterLessons} totalHeight={totalHeight} />
+        <div className="relative z-10 w-full h-full">
+          {owlPlacements.map((placement) => (
+            <MapOwlMarker
+              key={`owl-${placement.lessonId}`}
+              placement={placement}
+              isHovered={hoveredOwlId === placement.lessonId}
+              onHoverChange={onHoverOwl}
+            />
+          ))}
+          {chapterLessons.map((lesson, idx) => (
+            <MapNode
+              key={lesson.id}
+              lesson={lesson}
+              rowIndex={idx}
+              isHovered={hoveredLessonId === lesson.id}
+              onSelect={onSelectLesson}
+              onHoverChange={onHoverLesson}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+});
 
 export function LearningMapPage() {
   const navigate = useNavigate();
@@ -87,299 +393,106 @@ export function LearningMapPage() {
 
   const [hoveredLessonId, setHoveredLessonId] = useState<string | null>(null);
   const [hoveredOwlId, setHoveredOwlId] = useState<string | null>(null);
+  const [launchingLesson, setLaunchingLesson] = useState<Lesson | null>(null);
   const [reloadSeed] = useState(() => Math.floor(Math.random() * 1000));
+
+  const { totalLessonsCount, totalCompleted } = useMemo(() => {
+    if (!course) return { totalLessonsCount: 0, totalCompleted: 0 };
+    let count = 0;
+    let done = 0;
+    for (const ch of course.chapters) {
+      for (const u of ch.units) {
+        for (const l of u.lessons) {
+          count += 1;
+          if (l.status === 'completed') done += 1;
+        }
+      }
+    }
+    return { totalLessonsCount: count, totalCompleted: done };
+  }, [course]);
+
+  const handleHoverLesson = useCallback((lessonId: string | null, expectedId?: string) => {
+    if (lessonId !== null) {
+      setHoveredLessonId(lessonId);
+    } else if (expectedId !== undefined) {
+      setHoveredLessonId((cur) => (cur === expectedId ? null : cur));
+    } else {
+      setHoveredLessonId(null);
+    }
+  }, []);
+
+  const handleHoverOwl = useCallback((lessonId: string | null, expectedId?: string) => {
+    if (lessonId !== null) {
+      setHoveredOwlId(lessonId);
+    } else if (expectedId !== undefined) {
+      setHoveredOwlId((cur) => (cur === expectedId ? null : cur));
+    } else {
+      setHoveredOwlId(null);
+    }
+  }, []);
+
+  const handleNodeClick = useCallback(
+    async (lesson: Lesson) => {
+      if (lesson.kind === 'special') {
+        if (lesson.status === 'locked') {
+          showToast(
+            lesson.id === 'l-estrela-2'
+              ? 'Derrota o Chefe de Backtracking para desbloquear este Desafio Estrela.'
+              : 'Conclui Consultas Simples para desbloquear este Desafio Estrela.'
+          );
+          return;
+        }
+        if (lesson.status === 'completed') {
+          showToast('Já recolheste a recompensa deste Desafio Estrela.');
+          return;
+        }
+        try {
+          const res = await claimBonusMutation.mutateAsync(lesson.id);
+          if (res.xpEarned > 0) {
+            triggerConfetti();
+            showToast(`Desafio Estrela aberto! +${res.xpEarned} XP`, 'success', true);
+          }
+        } catch (err) {
+          showToast(
+            err instanceof Error ? err.message : 'Não foi possível resgatar o bónus.',
+            'error'
+          );
+        }
+        return;
+      }
+
+      if (lesson.status === 'locked') {
+        showToast('Completa o nível anterior para desbloquear esta lição.');
+        return;
+      }
+
+      if (launchingLesson) return;
+      playSound('pair_match');
+      void import('@/src/pages/LessonPlayerPage');
+      setLaunchingLesson(lesson);
+    },
+    [claimBonusMutation, launchingLesson, showToast, triggerConfetti]
+  );
+
+  const handleLaunchComplete = useCallback(() => {
+    if (!launchingLesson) return;
+    navigate(ROUTES.lesson(launchingLesson.id));
+  }, [launchingLesson, navigate]);
 
   if (isLoading) return <LoadingState message="A preparar o mapa de aventura..." />;
   if (isError || !course) return <ErrorState onRetry={() => void refetch()} />;
 
-  const allLessons = course.chapters.flatMap((c) => c.units.flatMap((u) => u.lessons));
-  const totalCompleted = allLessons.filter((l) => l.status === 'completed').length;
-
-  async function handleNodeClick(lesson: Lesson) {
-    if (lesson.kind === 'special') {
-      if (lesson.status === 'locked') {
-        showToast(
-          lesson.id === 'l-estrela-2'
-            ? 'Derrota o Chefe de Backtracking para desbloquear este Desafio Estrela.'
-            : 'Conclui Consultas Simples para desbloquear este Desafio Estrela.'
-        );
-        return;
-      }
-      if (lesson.status === 'completed') {
-        showToast('Já recolheste a recompensa deste Desafio Estrela.');
-        return;
-      }
-      try {
-        const res = await claimBonusMutation.mutateAsync(lesson.id);
-        if (res.xpEarned > 0) {
-          triggerConfetti();
-          showToast(`Desafio Estrela aberto! +${res.xpEarned} XP`, 'success', true);
-        }
-      } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'Não foi possível resgatar o bónus.',
-          'error'
-        );
-      }
-      return;
-    }
-
-    if (lesson.status === 'locked') {
-      showToast('Completa o nível anterior para desbloquear esta lição.');
-      return;
-    }
-
-    navigate(ROUTES.lesson(lesson.id));
-  }
-
-  function renderHoverTooltip(lesson: Lesson, rowIndex: number) {
-    const isCompleted = lesson.status === 'completed';
-    const isCurrent = lesson.status === 'current';
-    const statusText = isCompleted ? 'Concluído' : isCurrent ? 'Disponível' : 'Bloqueado';
-    const statusColor = isCompleted
-      ? 'text-success'
-      : isCurrent
-      ? 'text-primary'
-      : 'text-muted';
-    const showBelow = rowIndex === 0;
-
-    return (
-      <div
-        role="tooltip"
-        className={`absolute left-1/2 -translate-x-1/2 z-40 w-56 bg-surface rounded-2xl shadow-float border border-border-hairline px-4 py-3 text-left pointer-events-none animate-pop-in ${
-          showBelow ? 'top-full mt-12' : 'bottom-full mb-10'
-        }`}
-      >
-        <p className={`text-[10px] font-extrabold uppercase tracking-wider ${statusColor}`}>
-          {statusText}
-        </p>
-        <p className="font-display text-sm font-bold text-ink leading-snug mt-0.5">
-          {stripLessonNumber(lesson.title)}
-        </p>
-        <p className="text-xs font-bold text-muted tabular-nums mt-1.5">
-          +{lesson.xpReward} XP
-          {lesson.kind !== 'special'
-            ? ` · ${lesson.questions.length} exercícios · ~${lesson.estimatedMinutes} min`
-            : ' · Recompensa especial'}
-        </p>
-      </div>
-    );
-  }
-
-  function renderMapOwl(placement: MapOwlPlacement) {
-    const isHovered = hoveredOwlId === placement.lessonId;
-    const nodeCenter = getNodeCenter(
-      placement.isOuter ? 'center' : placement.side === 'right' ? 'left' : 'right',
-      placement.rowIndex
-    );
-
-    const owlX = placement.isOuter
-      ? placement.side === 'right'
-        ? MAP_WIDTH + 68
-        : -68
-      : placement.side === 'right'
-      ? 282
-      : 78;
-
-    const showBubble = placement.bubbleMode === 'always' || isHovered;
-    const bubblePosClass =
-      placement.bubblePosition === 'bottom' ? 'top-full mt-2' : 'bottom-full mb-2';
-
-    return (
-      <div
-        key={`owl-${placement.lessonId}`}
-        className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-          isHovered ? 'z-30' : 'z-10'
-        } ${placement.isOuter ? 'hidden md:flex' : 'flex'} flex-col items-center`}
-        style={{ left: owlX, top: nodeCenter.y }}
-        onMouseEnter={
-          placement.bubbleMode === 'hover'
-            ? () => setHoveredOwlId(placement.lessonId)
-            : undefined
-        }
-        onMouseLeave={
-          placement.bubbleMode === 'hover'
-            ? () => setHoveredOwlId((cur) => (cur === placement.lessonId ? null : cur))
-            : undefined
-        }
-      >
-        <div className="relative flex flex-col items-center">
-          <div
-            className={`absolute ${bubblePosClass} left-1/2 -translate-x-1/2 w-40 rounded-2xl bg-surface border-2 border-[#2b3a4a] shadow-[0_3px_0_#2b3a4a] px-3 py-1.5 text-center text-[11px] font-bold leading-snug text-ink pointer-events-none transition-opacity duration-150 ${
-              showBubble ? 'opacity-100' : 'opacity-0'
-            }`}
-          >
-            {placement.message}
-          </div>
-          <PrologOwl
-            state={placement.state}
-            size={placement.size}
-            message=""
-            showShadow={true}
-            label={`Inspetor Coruja (${placement.state})`}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  function renderNode(lesson: Lesson, rowIndex: number) {
-    const isCompleted = lesson.status === 'completed';
-    const isCurrent = lesson.status === 'current';
-    const isLocked = lesson.status === 'locked';
-    const isSpecial = lesson.kind === 'special';
-    const isBoss = lesson.kind === 'boss';
-    const center = getNodeCenter(lesson.offset, rowIndex);
-    const isHovered = hoveredLessonId === lesson.id;
-    const cleanTitle = stripLessonNumber(lesson.title);
-    const cleanShortLabel = stripLessonNumber(lesson.shortLabel);
-
-    return (
-      <div
-        key={lesson.id}
-        className={`absolute -translate-x-1/2 -translate-y-1/2 ${
-          isHovered ? 'z-50' : 'z-20'
-        }`}
-        style={{ left: center.x, top: center.y }}
-        onMouseEnter={() => setHoveredLessonId(lesson.id)}
-        onMouseLeave={() => setHoveredLessonId((cur) => (cur === lesson.id ? null : cur))}
-      >
-        {/* Anchor wrapper strictly wraps the circle so its geometric center sits at (center.x, center.y). */}
-        <div className="relative flex items-center justify-center">
-
-          {isCurrent && !isHovered && (
-            <span className="absolute bottom-full mb-3 left-1/2 -translate-x-1/2 text-[11px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-surface text-primary shadow-soft whitespace-nowrap pointer-events-none">
-              {isSpecial ? 'Bónus disponível' : 'Começar agora'}
-            </span>
-          )}
-
-          {isHovered && renderHoverTooltip(lesson, rowIndex)}
-
-          {isCurrent && (
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 rounded-full bg-primary/25 animate-pulse-ring pointer-events-none"
-            />
-          )}
-
-          <button
-            type="button"
-            onClick={() => void handleNodeClick(lesson)}
-            onFocus={() => setHoveredLessonId(lesson.id)}
-            onBlur={() => setHoveredLessonId((cur) => (cur === lesson.id ? null : cur))}
-            aria-label={`${cleanTitle} (${
-              isCompleted ? 'Concluído' : isCurrent ? 'Atual' : 'Bloqueado'
-            }) · +${lesson.xpReward} XP`}
-            className={`relative z-10 rounded-full flex items-center justify-center focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 cursor-pointer ${
-              isCompleted
-                ? 'node-success w-16 h-16 bg-success text-white'
-                : isSpecial && isCurrent
-                ? 'node-special w-20 h-20 text-white'
-                : isSpecial && isLocked
-                ? 'node-locked w-16 h-16 bg-surface text-muted'
-                : isCurrent
-                ? 'node-primary w-20 h-20 bg-primary text-white'
-                : isBoss
-                ? 'node-locked w-[76px] h-[76px] bg-surface text-muted'
-                : 'node-locked w-16 h-16 bg-surface text-muted'
-            }`}
-          >
-            {isCompleted ? (
-              <Check className="w-8 h-8 stroke-[3]" />
-            ) : isSpecial ? (
-              isCurrent ? (
-                <Star className="w-8 h-8 fill-white" />
-              ) : (
-                <Lock className="w-6 h-6" />
-              )
-            ) : isBoss ? (
-              <Trophy className={`w-8 h-8 ${isCurrent ? 'text-white' : 'text-amber-600/70'}`} />
-            ) : isCurrent ? (
-              <Play className="w-9 h-9 fill-white ml-1" />
-            ) : (
-              <Lock className="w-6 h-6" />
-            )}
-          </button>
-
-          <span
-            className={`absolute top-full mt-2.5 left-1/2 -translate-x-1/2 text-xs font-extrabold px-3.5 py-1 rounded-full bg-surface shadow-soft whitespace-nowrap pointer-events-none ${
-              isCompleted
-                ? 'text-success'
-                : isSpecial && isCurrent
-                ? 'text-butter-ink bg-surface-butter'
-                : isLocked
-                ? 'text-muted'
-                : 'text-ink'
-            }`}
-          >
-            {cleanShortLabel}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  function renderChapter(chapter: Chapter, chapterIndex: number) {
-    const chapterLessons = chapter.units.flatMap((u) => u.lessons);
-    const chapterCompleted = chapterLessons.filter((l) => l.status === 'completed').length;
-    const isAltBg = chapterIndex % 2 === 1;
-    const totalHeight = Math.max(ROW_HEIGHT, chapterLessons.length * ROW_HEIGHT);
-    const owlPlacements = computeChapterOwlPlacements(
-      chapterLessons,
-      chapterIndex,
-      reloadSeed
-    );
-    const badgeColor =
-      chapterIndex === 0
-        ? 'text-primary'
-        : chapterIndex === 1
-        ? 'text-warning'
-        : 'text-ink';
-
-    return (
-      <section
-        key={chapter.id}
-        aria-label={chapter.kicker}
-        className={`w-full pt-12 pb-24 px-4 overflow-x-clip ${
-          chapterIndex > 0 ? 'border-t border-border-hairline' : ''
-        } ${isAltBg ? 'bg-surface-subtle/50' : ''}`}
-      >
-        <div className="max-w-xl mx-auto text-center flex flex-col items-center gap-2 mb-10">
-          <span
-            className={`text-[11px] font-extrabold uppercase tracking-wider px-3.5 py-1.5 rounded-full bg-surface shadow-soft ${badgeColor}`}
-          >
-            {chapter.kicker}
-          </span>
-          {chapterIndex === 0 ? (
-            <h1 className="font-display text-3xl sm:text-4xl font-bold text-ink text-balance mt-1">
-              {chapter.title}
-            </h1>
-          ) : (
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-ink text-balance mt-1">
-              {chapter.title}
-            </h2>
-          )}
-          <p className="text-sm sm:text-base font-medium text-muted">
-            {chapterCompleted} de {chapterLessons.length} concluídos ·{' '}
-            <code className="font-code text-xs sm:text-sm text-primary font-semibold">
-              {chapter.queryTag}
-            </code>
-          </p>
-        </div>
-
-        <div className="relative mx-auto" style={{ width: MAP_WIDTH, height: totalHeight }}>
-          <ChapterWindingPath lessons={chapterLessons} totalHeight={totalHeight} />
-          <div className="relative z-10 w-full h-full">
-            {owlPlacements.map((placement) => renderMapOwl(placement))}
-            {chapterLessons.map((lesson, idx) => renderNode(lesson, idx))}
-          </div>
-        </div>
-      </section>
-    );
-  }
-
   return (
     <div className="w-full flex flex-col overflow-x-clip">
+      <WhiteIrisOverlay
+        open={Boolean(launchingLesson)}
+        ariaLabel={
+          launchingLesson
+            ? `A iniciar ${stripLessonNumber(launchingLesson.title)}`
+            : undefined
+        }
+        onComplete={handleLaunchComplete}
+      />
       {/* Floating HUD (no lives/hearts) */}
       <div className="sticky top-0 z-30 px-4 sm:px-6 lg:px-8 py-3 pointer-events-none">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
@@ -405,7 +518,7 @@ export function LearningMapPage() {
             >
               <Check className="w-4 h-4 text-success stroke-[3]" />
               <span>
-                {totalCompleted}/{allLessons.length}
+                {totalCompleted}/{totalLessonsCount}
               </span>
             </div>
             <div
@@ -426,7 +539,28 @@ export function LearningMapPage() {
         </div>
       </div>
 
-      {course.chapters.map((chapter, idx) => renderChapter(chapter, idx))}
+      {course.chapters.map((chapter, idx) => {
+        const chapterContainsHoveredLesson =
+          hoveredLessonId !== null &&
+          chapter.units.some((u) => u.lessons.some((l) => l.id === hoveredLessonId));
+        const chapterContainsHoveredOwl =
+          hoveredOwlId !== null &&
+          chapter.units.some((u) => u.lessons.some((l) => l.id === hoveredOwlId));
+
+        return (
+          <ChapterSection
+            key={chapter.id}
+            chapter={chapter}
+            chapterIndex={idx}
+            reloadSeed={reloadSeed}
+            hoveredLessonId={chapterContainsHoveredLesson ? hoveredLessonId : null}
+            hoveredOwlId={chapterContainsHoveredOwl ? hoveredOwlId : null}
+            onSelectLesson={handleNodeClick}
+            onHoverLesson={handleHoverLesson}
+            onHoverOwl={handleHoverOwl}
+          />
+        );
+      })}
     </div>
   );
 }

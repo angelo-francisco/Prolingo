@@ -212,28 +212,43 @@ export async function fsCommit(writes: CommitWrite[], idToken: string): Promise<
 export async function fsRunQuery<T = Record<string, unknown>>(params: {
   parentPath?: string;
   collectionId: string;
-  whereField: string;
-  whereValue: string;
+  whereField?: string;
+  whereValue?: string;
+  orderByField?: string;
+  orderByDirection?: 'ASCENDING' | 'DESCENDING';
   limit: number;
   idToken: string;
 }): Promise<T[]> {
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(params.collectionId)) {
+    throw new Error('Nome de coleção inválido.');
+  }
   const { root } = getBaseUrls();
   const safeParent = params.parentPath ? `/${assertSafeDocPath(params.parentPath)}` : '';
   const url = `${root}/documents${safeParent}:runQuery`;
 
-  const body = {
-    structuredQuery: {
-      from: [{ collectionId: params.collectionId }],
-      where: {
-        fieldFilter: {
-          field: { fieldPath: params.whereField },
-          op: 'EQUAL',
-          value: encodeValue(params.whereValue),
-        },
-      },
-      limit: Math.min(50, Math.max(1, params.limit)),
-    },
+  const structuredQuery: Record<string, unknown> = {
+    from: [{ collectionId: params.collectionId }],
+    limit: Math.min(100, Math.max(1, Math.floor(params.limit))),
   };
+
+  if (params.whereField && params.whereValue !== undefined) {
+    structuredQuery.where = {
+      fieldFilter: {
+        field: { fieldPath: params.whereField },
+        op: 'EQUAL',
+        value: encodeValue(params.whereValue),
+      },
+    };
+  }
+
+  if (params.orderByField) {
+    structuredQuery.orderBy = [
+      {
+        field: { fieldPath: params.orderByField },
+        direction: params.orderByDirection ?? 'DESCENDING',
+      },
+    ];
+  }
 
   const res = await fetch(url, {
     method: 'POST',
@@ -241,7 +256,7 @@ export async function fsRunQuery<T = Record<string, unknown>>(params: {
       Authorization: `Bearer ${params.idToken}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify({ structuredQuery }),
   });
 
   if (!res.ok) {

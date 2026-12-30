@@ -4,17 +4,12 @@ import { APP_CONFIG } from '@/src/config/env';
 export function LoadingScreen() {
   return (
     <div className="env-auth min-h-screen w-full flex flex-col items-center justify-center p-6 text-center gap-6 overflow-hidden">
-      <div className="w-72 flex flex-col items-center">
+      <div className="flex flex-col items-center">
         <PrologOwl
-          state="walk"
-          size={140}
-          speed={1.35}
+          state="run"
+          size={144}
+          speed={1.25}
           message="A preparar tudo..."
-          className="loading-owl-patrol"
-        />
-        <div
-          aria-hidden="true"
-          className="w-60 h-0.5 rounded-full bg-border-hairline -mt-1"
         />
       </div>
 

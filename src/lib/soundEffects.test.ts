@@ -14,8 +14,8 @@ test('wrong sound plays a gentle descending double-tone', () => {
   assert.ok(notes[notes.length - 1].frequencyHz < notes[0].frequencyHz);
 });
 
-test('pair_match and lesson_complete sounds have valid positive durations and gains', () => {
-  for (const kind of ['pair_match', 'lesson_complete'] as const) {
+test('pair_match, lesson_complete, and owl_run sounds have valid positive durations and gains', () => {
+  for (const kind of ['pair_match', 'lesson_complete', 'owl_run'] as const) {
     const notes = getSoundNotes(kind);
     assert.ok(notes.length > 0);
     for (const note of notes) {

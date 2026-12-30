@@ -1,0 +1,502 @@
+{
+  "generatedAt": "2026-12-26T23:36:05.464Z",
+  "nodeVersion": "v22.24.0",
+  "platform": "linux",
+  "queryAndCache": {
+    "simulatedRttMs": 35,
+    "profileMount": {
+      "beforeOps": 5,
+      "afterColdOps": 3,
+      "afterWarmOps": 0,
+      "beforeMs": 35.32,
+      "afterColdMs": 36.79,
+      "afterWarmMs": 0.04,
+      "readReductionPercent": 40,
+      "cacheMetrics": {
+        "hits": 4,
+        "misses": 3,
+        "coalesced": 2,
+        "writes": 3,
+        "invalidations": 0,
+        "entries": 3
+      }
+    },
+    "leaderboardFetch": {
+      "beforeWaterfallOps": 3,
+      "afterParallelOps": 3,
+      "beforeWaterfallMs": 107.94,
+      "afterParallelMs": 35.4,
+      "latencySpeedupFactor": 3.05
+    },
+    "batchWrites": {
+      "documentCount": 28,
+      "beforeSequentialOps": 28,
+      "afterBatchOps": 1,
+      "beforeMs": 236.91,
+      "afterMs": 8.12,
+      "speedupFactor": 29.18
+    }
+  },
+  "leaderboardScaling": {
+    "n100": {
+      "size": 100,
+      "xpSort": {
+        "iterations": 500,
+        "meanMs": 0.0644,
+        "minMs": 0.0249,
+        "p50Ms": 0.0291,
+        "p95Ms": 0.1321,
+        "p99Ms": 0.2476,
+        "maxMs": 3.7421,
+        "opsPerSec": 15520.3
+      },
+      "streakSort": {
+        "iterations": 500,
+        "meanMs": 0.0301,
+        "minMs": 0.0249,
+        "p50Ms": 0.0256,
+        "p95Ms": 0.0364,
+        "p99Ms": 0.1769,
+        "maxMs": 0.2706,
+        "opsPerSec": 33178.7
+      }
+    },
+    "n1000": {
+      "size": 1000,
+      "xpSort": {
+        "iterations": 150,
+        "meanMs": 0.38,
+        "minMs": 0.3177,
+        "p50Ms": 0.3346,
+        "p95Ms": 0.5581,
+        "p99Ms": 0.8888,
+        "maxMs": 1.1737,
+        "opsPerSec": 2631.8
+      },
+      "streakSort": {
+        "iterations": 150,
+        "meanMs": 0.3624,
+        "minMs": 0.3202,
+        "p50Ms": 0.3368,
+        "p95Ms": 0.5384,
+        "p99Ms": 0.5911,
+        "maxMs": 0.6099,
+        "opsPerSec": 2759.4
+      }
+    },
+    "n5000": {
+      "size": 5000,
+      "xpSort": {
+        "iterations": 40,
+        "meanMs": 2.6997,
+        "minMs": 2.2249,
+        "p50Ms": 2.3381,
+        "p95Ms": 3.8628,
+        "p99Ms": 3.9126,
+        "maxMs": 4.3777,
+        "opsPerSec": 370.4
+      },
+      "streakSort": {
+        "iterations": 40,
+        "meanMs": 2.386,
+        "minMs": 2.1973,
+        "p50Ms": 2.2863,
+        "p95Ms": 2.7948,
+        "p99Ms": 2.8755,
+        "maxMs": 2.8889,
+        "opsPerSec": 419.1
+      }
+    }
+  },
+  "catalogAndMap": {
+    "lessonLookupLinear": {
+      "iterations": 5000,
+      "meanMs": 0.0034,
+      "minMs": 0.0023,
+      "p50Ms": 0.0025,
+      "p95Ms": 0.0044,
+      "p99Ms": 0.0143,
+      "maxMs": 0.3936,
+      "opsPerSec": 293242.2
+    },
+    "lessonLookupIndexed": {
+      "iterations": 5000,
+      "meanMs": 0.0009,
+      "minMs": 0.0005,
+      "p50Ms": 0.0007,
+      "p95Ms": 0.0011,
+      "p99Ms": 0.0022,
+      "maxMs": 0.1347,
+      "opsPerSec": 1054238.2
+    },
+    "lookupSpeedupFactor": 3.78,
+    "owlPlacementFullCourse": {
+      "iterations": 5000,
+      "meanMs": 0.0046,
+      "minMs": 0.0013,
+      "p50Ms": 0.0015,
+      "p95Ms": 0.0091,
+      "p99Ms": 0.0183,
+      "maxMs": 3.831,
+      "opsPerSec": 215906.5
+    }
+  },
+  "bundle": {
+    "baseline": {
+      "buildTimeMs": 1130,
+      "totalJsChunks": 1,
+      "entryRawKb": 1497.08,
+      "entryGzipKb": 430.03,
+      "initialJsRawKb": 1497.08,
+      "initialJsGzipKb": 430.03
+    },
+    "after": {
+      "totalJsChunks": 36,
+      "initialChunkCount": 13,
+      "entryRawKb": 40.93,
+      "entryGzipKb": 10.61,
+      "initialJsRawKb": 759.53,
+      "initialJsGzipKb": 226.44,
+      "totalDistJsRawKb": 1480.19,
+      "totalDistJsGzipKb": 437.23,
+      "entryReductionPercent": 97.3,
+      "initialPayloadReductionPercent": 49.3,
+      "initialGzipReductionPercent": 47.3
+    },
+    "chunks": [
+      {
+        "fileName": "vendor-firebase-firestore-BpilpV4G.js",
+        "cleanName": "vendor-firebase-firestore.js",
+        "type": "js",
+        "rawBytes": 475107,
+        "gzipBytes": 142385,
+        "rawKb": 463.97,
+        "gzipKb": 139.05
+      },
+      {
+        "fileName": "vendor-react-DgKw1AYL.js",
+        "cleanName": "vendor-react.js",
+        "type": "js",
+        "rawBytes": 469141,
+        "gzipBytes": 141199,
+        "rawKb": 458.15,
+        "gzipKb": 137.89
+      },
+      {
+        "fileName": "vendor-query-BPzJJn8P.js",
+        "cleanName": "vendor-query.js",
+        "type": "js",
+        "rawBytes": 113697,
+        "gzipBytes": 32432,
+        "rawKb": 111.03,
+        "gzipKb": 31.67
+      },
+      {
+        "fileName": "vendor-firebase-auth-l5u9m-V4.js",
+        "cleanName": "vendor-firebase-auth-l5u9m-V4.js",
+        "type": "js",
+        "rawBytes": 109707,
+        "gzipBytes": 32482,
+        "rawKb": 107.14,
+        "gzipKb": 31.72
+      },
+      {
+        "fileName": "index-rrXCi-II.css",
+        "cleanName": "index-rrXCi-II.css",
+        "type": "css",
+        "rawBytes": 69769,
+        "gzipBytes": 12174,
+        "rawKb": 68.13,
+        "gzipKb": 11.89
+      },
+      {
+        "fileName": "LessonPlayerPage-CSL_7_2e.js",
+        "cleanName": "LessonPlayerPage.js",
+        "type": "js",
+        "rawBytes": 64617,
+        "gzipBytes": 13199,
+        "rawKb": 63.1,
+        "gzipKb": 12.89
+      },
+      {
+        "fileName": "firebaseRepositories-DLn-LQOO.js",
+        "cleanName": "firebaseRepositories-DLn-LQOO.js",
+        "type": "js",
+        "rawBytes": 61869,
+        "gzipBytes": 18672,
+        "rawKb": 60.42,
+        "gzipKb": 18.23
+      },
+      {
+        "fileName": "index-DbXxfnCc.js",
+        "cleanName": "index.js",
+        "type": "js",
+        "rawBytes": 41910,
+        "gzipBytes": 10860,
+        "rawKb": 40.93,
+        "gzipKb": 10.61
+      },
+      {
+        "fileName": "mockRepositories-7KZxqXUE.js",
+        "cleanName": "mockRepositories.js",
+        "type": "js",
+        "rawBytes": 29129,
+        "gzipBytes": 8912,
+        "rawKb": 28.45,
+        "gzipKb": 8.7
+      },
+      {
+        "fileName": "ProfilePage-zectdZFc.js",
+        "cleanName": "ProfilePage.js",
+        "type": "js",
+        "rawBytes": 19858,
+        "gzipBytes": 4643,
+        "rawKb": 19.39,
+        "gzipKb": 4.53
+      },
+      {
+        "fileName": "LearningMapPage-V8W6fKZf.js",
+        "cleanName": "LearningMapPage.js",
+        "type": "js",
+        "rawBytes": 15930,
+        "gzipBytes": 5102,
+        "rawKb": 15.56,
+        "gzipKb": 4.98
+      },
+      {
+        "fileName": "LandingPage-CmZ7YrO3.js",
+        "cleanName": "LandingPage.js",
+        "type": "js",
+        "rawBytes": 13514,
+        "gzipBytes": 3215,
+        "rawKb": 13.2,
+        "gzipKb": 3.14
+      },
+      {
+        "fileName": "MissionsPage-CaSulSAb.js",
+        "cleanName": "MissionsPage.js",
+        "type": "js",
+        "rawBytes": 13406,
+        "gzipBytes": 3353,
+        "rawKb": 13.09,
+        "gzipKb": 3.27
+      },
+      {
+        "fileName": "vendor-icons-BmsOmncv.js",
+        "cleanName": "vendor-icons.js",
+        "type": "js",
+        "rawBytes": 12087,
+        "gzipBytes": 4584,
+        "rawKb": 11.8,
+        "gzipKb": 4.48
+      },
+      {
+        "fileName": "LoginPage-DmgNnLwe.js",
+        "cleanName": "LoginPage.js",
+        "type": "js",
+        "rawBytes": 8786,
+        "gzipBytes": 3296,
+        "rawKb": 8.58,
+        "gzipKb": 3.22
+      },
+      {
+        "fileName": "OnboardingPage-Cz6f-RSh.js",
+        "cleanName": "OnboardingPage-Cz6f-RSh.js",
+        "type": "js",
+        "rawBytes": 8369,
+        "gzipBytes": 2113,
+        "rawKb": 8.17,
+        "gzipKb": 2.06
+      },
+      {
+        "fileName": "repositories-s7du2U9t.js",
+        "cleanName": "repositories.js",
+        "type": "js",
+        "rawBytes": 8129,
+        "gzipBytes": 3029,
+        "rawKb": 7.94,
+        "gzipKb": 2.96
+      },
+      {
+        "fileName": "LeaguesPage-CNiqgjk2.js",
+        "cleanName": "LeaguesPage.js",
+        "type": "js",
+        "rawBytes": 7803,
+        "gzipBytes": 1879,
+        "rawKb": 7.62,
+        "gzipKb": 1.83
+      },
+      {
+        "fileName": "AchievementsPage-Bj6KxA9L.js",
+        "cleanName": "AchievementsPage.js",
+        "type": "js",
+        "rawBytes": 7563,
+        "gzipBytes": 2193,
+        "rawKb": 7.39,
+        "gzipKb": 2.14
+      },
+      {
+        "fileName": "SettingsPage-D3YTeN9L.js",
+        "cleanName": "SettingsPage.js",
+        "type": "js",
+        "rawBytes": 7560,
+        "gzipBytes": 2064,
+        "rawKb": 7.38,
+        "gzipKb": 2.02
+      },
+      {
+        "fileName": "questionEngine-YJl8EEMs.js",
+        "cleanName": "questionEngine.js",
+        "type": "js",
+        "rawBytes": 3360,
+        "gzipBytes": 1242,
+        "rawKb": 3.28,
+        "gzipKb": 1.21
+      },
+      {
+        "fileName": "firebaseSession-BdLi3rJ5.js",
+        "cleanName": "firebaseSession.js",
+        "type": "js",
+        "rawBytes": 3066,
+        "gzipBytes": 1333,
+        "rawKb": 2.99,
+        "gzipKb": 1.3
+      },
+      {
+        "fileName": "soundEffects-jsLkcRJ0.js",
+        "cleanName": "soundEffects.js",
+        "type": "js",
+        "rawBytes": 2914,
+        "gzipBytes": 879,
+        "rawKb": 2.85,
+        "gzipKb": 0.86
+      },
+      {
+        "fileName": "showcase-7dYh7NmE.js",
+        "cleanName": "showcase.js",
+        "type": "js",
+        "rawBytes": 2416,
+        "gzipBytes": 1060,
+        "rawKb": 2.36,
+        "gzipKb": 1.04
+      },
+      {
+        "fileName": "httpRepositories-sVV-9lC2.js",
+        "cleanName": "httpRepositories-sVV-9lC2.js",
+        "type": "js",
+        "rawBytes": 2413,
+        "gzipBytes": 1150,
+        "rawKb": 2.36,
+        "gzipKb": 1.12
+      },
+      {
+        "fileName": "States-Bq4zuqCy.js",
+        "cleanName": "States.js",
+        "type": "js",
+        "rawBytes": 2055,
+        "gzipBytes": 755,
+        "rawKb": 2.01,
+        "gzipKb": 0.74
+      },
+      {
+        "fileName": "competitionEngine-CXLitXzk.js",
+        "cleanName": "competitionEngine.js",
+        "type": "js",
+        "rawBytes": 2003,
+        "gzipBytes": 703,
+        "rawKb": 1.96,
+        "gzipKb": 0.69
+      },
+      {
+        "fileName": "Modal-Df8l3onO.js",
+        "cleanName": "Modal.js",
+        "type": "js",
+        "rawBytes": 1970,
+        "gzipBytes": 886,
+        "rawKb": 1.92,
+        "gzipKb": 0.87
+      },
+      {
+        "fileName": "streakEngine-Bxw8q5t0.js",
+        "cleanName": "streakEngine.js",
+        "type": "js",
+        "rawBytes": 1618,
+        "gzipBytes": 746,
+        "rawKb": 1.58,
+        "gzipKb": 0.73
+      },
+      {
+        "fileName": "Avatar-Dn8nD8PW.js",
+        "cleanName": "Avatar.js",
+        "type": "js",
+        "rawBytes": 1289,
+        "gzipBytes": 776,
+        "rawKb": 1.26,
+        "gzipKb": 0.76
+      },
+      {
+        "fileName": "Button-B_bgPtW_.js",
+        "cleanName": "Button.js",
+        "type": "js",
+        "rawBytes": 1127,
+        "gzipBytes": 595,
+        "rawKb": 1.1,
+        "gzipKb": 0.58
+      },
+      {
+        "fileName": "schemas-DBoDqkU2.js",
+        "cleanName": "schemas.js",
+        "type": "js",
+        "rawBytes": 1025,
+        "gzipBytes": 455,
+        "rawKb": 1,
+        "gzipKb": 0.44
+      },
+      {
+        "fileName": "ProgressBar-B_RH9NON.js",
+        "cleanName": "ProgressBar.js",
+        "type": "js",
+        "rawBytes": 821,
+        "gzipBytes": 510,
+        "rawKb": 0.8,
+        "gzipKb": 0.5
+      },
+      {
+        "fileName": "rolldown-runtime-Dl_DZoUm.js",
+        "cleanName": "rolldown-runtime.js",
+        "type": "js",
+        "rawBytes": 590,
+        "gzipBytes": 356,
+        "rawKb": 0.58,
+        "gzipKb": 0.35
+      },
+      {
+        "fileName": "uiStore-BBBxXcPz.js",
+        "cleanName": "uiStore.js",
+        "type": "js",
+        "rawBytes": 409,
+        "gzipBytes": 281,
+        "rawKb": 0.4,
+        "gzipKb": 0.27
+      },
+      {
+        "fileName": "RegisterPage-CMRTGSNy.js",
+        "cleanName": "RegisterPage.js",
+        "type": "js",
+        "rawBytes": 281,
+        "gzipBytes": 235,
+        "rawKb": 0.27,
+        "gzipKb": 0.23
+      },
+      {
+        "fileName": "env-c3mea4KX.js",
+        "cleanName": "env.js",
+        "type": "js",
+        "rawBytes": 161,
+        "gzipBytes": 157,
+        "rawKb": 0.16,
+        "gzipKb": 0.15
+      }
+    ]
+  }
+}

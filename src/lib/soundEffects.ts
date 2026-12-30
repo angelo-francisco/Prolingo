@@ -7,7 +7,9 @@ export type SoundEffectKind =
   | 'owl_curious'
   | 'owl_pop'
   | 'owl_soft'
-  | 'owl_sleep';
+  | 'owl_sleep'
+  | 'owl_run'
+  | 'owl_fly';
 
 export interface SoundNote {
   frequencyHz: number;
@@ -67,6 +69,18 @@ const SOUND_SEQUENCES: Record<SoundEffectKind, readonly SoundNote[]> = {
   owl_sleep: [
     { frequencyHz: 329.63, startOffsetSec: 0, durationSec: 0.22, gain: 0.08, wave: 'sine' },
     { frequencyHz: 261.63, startOffsetSec: 0.16, durationSec: 0.34, gain: 0.07, wave: 'sine' },
+  ],
+  // Brisk rhythmic forward sprint pattern.
+  owl_run: [
+    { frequencyHz: 440.0, startOffsetSec: 0, durationSec: 0.055, gain: 0.09, wave: 'triangle' },
+    { frequencyHz: 554.37, startOffsetSec: 0.065, durationSec: 0.055, gain: 0.1, wave: 'triangle' },
+    { frequencyHz: 659.25, startOffsetSec: 0.13, durationSec: 0.075, gain: 0.11, wave: 'sine' },
+  ],
+  // Airy uplifting upward glide for flying forward.
+  owl_fly: [
+    { frequencyHz: 440.0, startOffsetSec: 0, durationSec: 0.1, gain: 0.09, wave: 'sine' },
+    { frequencyHz: 587.33, startOffsetSec: 0.07, durationSec: 0.12, gain: 0.1, wave: 'sine' },
+    { frequencyHz: 880.0, startOffsetSec: 0.15, durationSec: 0.22, gain: 0.11, wave: 'triangle' },
   ],
 };
 

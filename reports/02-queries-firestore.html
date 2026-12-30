@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Queries &amp; Firestore · Prolingo Performance</title>
+  <style>
+    :root {
+      --ground: #fff9f5;
+      --surface: #ffffff;
+      --ink: #171923;
+      --muted: #6f6863;
+      --primary: #e85b20;
+      --primary-soft: #ffede5;
+      --success: #15803d;
+      --success-soft: #ecf8f0;
+      --border: #ebe3dc;
+      --subtle: #f7f1ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--ground);
+      color: var(--ink);
+      line-height: 1.55;
+    }
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 18px;
+      color: var(--ink);
+      text-decoration: none;
+    }
+    .brand-badge {
+      background: var(--primary);
+      color: #fff;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    nav a {
+      text-decoration: none;
+      color: var(--muted);
+      font-weight: 700;
+      font-size: 13px;
+      padding: 7px 14px;
+      border-radius: 999px;
+      background: var(--subtle);
+      transition: all 150ms ease;
+    }
+    nav a:hover { color: var(--ink); }
+    nav a.nav-active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px;
+      box-shadow: 0 10px 30px rgba(23,25,35,0.04);
+    }
+    .hero h1 {
+      margin: 6px 0 8px;
+      font-size: 28px;
+      line-height: 1.2;
+    }
+    .kicker {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--primary);
+    }
+    .subtitle {
+      color: var(--muted);
+      margin: 0;
+      font-size: 15px;
+    }
+    .meta-row {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+    }
+    .kpi-grid-3 {
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      box-shadow: 0 6px 18px rgba(23,25,35,0.03);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      margin: 6px 0 4px;
+      color: var(--ink);
+    }
+    .kpi-delta {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--success-soft);
+      color: var(--success);
+    }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 20px;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 8px 22px rgba(23,25,35,0.04);
+    }
+    .chart-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .chart-head h3 {
+      margin: 0;
+      font-size: 16px;
+    }
+    .chart-sub {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot-before { background: #94a3b8; }
+    .dot-after { background: #e85b20; }
+    .svg-chart {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    .table-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 22px;
+      overflow-x: auto;
+    }
+    .table-card h3 { margin: 0 0 14px; font-size: 16px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      font-weight: 800;
+    }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .badge-ok {
+      background: var(--success-soft);
+      color: var(--success);
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+    }
+    .links-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .link-card {
+      display: block;
+      text-decoration: none;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      color: inherit;
+      transition: transform 140ms ease, border-color 140ms ease;
+    }
+    .link-card:hover {
+      transform: translateY(-2px);
+      border-color: var(--primary);
+    }
+    .link-card h4 { margin: 0 0 6px; font-size: 16px; color: var(--primary); }
+    .link-card p { margin: 0; font-size: 13px; color: var(--muted); }
+    .note {
+      background: var(--primary-soft);
+      border: 1px solid #f7c7b2;
+      color: #9c340b;
+      border-radius: 16px;
+      padding: 14px 18px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    @media (max-width: 600px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="index.html" class="brand">
+        <span>Prolingo</span>
+        <span class="brand-badge">Relatórios de Performance</span>
+      </a>
+      <nav><a href="index.html" class="">Visão Geral</a><a href="01-plataforma-bundle.html" class="">1. Plataforma & Bundle</a><a href="02-queries-firestore.html" class="nav-active">2. Queries & Firestore</a><a href="03-mapa-ranking-perfil.html" class="">3. Mapa, Ranking & Perfil</a></nav>
+    </div>
+  </header>
+  <main class="container">
+    
+    <section class="hero">
+      <span class="kicker">Relatório 02 · Queries, Cache & Quotas Firestore</span>
+      <h1>Deduplicação de Leituras, Paralelização e Batching</h1>
+      <p class="subtitle">Implementação de <code>CoalescedTtlCache</code> no cliente e no servidor Express, partilha de leituras de atividades entre Estatísticas e Feed, ordenação nativa Firestore em <code>/leaderboard</code> e consolidação de escritas em <code>writeBatch</code>.</p>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Operações na Montagem do Perfil</div>
+        <div class="kpi-value">5 → 3</div>
+        <span class="kpi-delta">-40% frio · 0 em cache TTL</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Leituras Coalescidas (Simulação)</div>
+        <div class="kpi-value">2</div>
+        <span class="kpi-delta">4 cache hits · 3 misses</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ranking Waterfall → Promise.all</div>
+        <div class="kpi-value">107.94ms → 35.4ms</div>
+        <span class="kpi-delta">3.05x mais rápido (35ms RTT)</span>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Escritas Sequenciais → writeBatch</div>
+        <div class="kpi-value">28 → 1</div>
+        <span class="kpi-delta">29.18x mais rápido (236.91ms → 8.12ms)</span>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3>Operações Firestore por Fluxo Crítico (Qtd.)</h3>
+        <div class="legend">
+          <span><i class="dot dot-before"></i>Antes</span>
+          <span><i class="dot dot-after"></i>Depois</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 680 270" class="svg-chart" role="img" aria-label="Operações Firestore por Fluxo Crítico (Qtd.)">
+        
+        <line x1="58" y1="214.0" x2="656" y2="214.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="218.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0</text>
+      
+        <line x1="58" y1="169.5" x2="656" y2="169.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="173.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">8</text>
+      
+        <line x1="58" y1="125.0" x2="656" y2="125.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="129.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">16</text>
+      
+        <line x1="58" y1="80.5" x2="656" y2="80.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="84.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">24</text>
+      
+        <line x1="58" y1="36.0" x2="656" y2="36.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="40.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">32</text>
+      
+        <line x1="58" y1="214" x2="656" y2="214" stroke="#cbd5e1" stroke-width="1.5" />
+        
+        <rect x="106.7" y="186.4" width="46.0" height="27.6" rx="6" fill="#94a3b8" />
+        <text x="129.7" y="180.4" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">5 ops</text>
+        <rect x="162.7" y="197.4" width="46.0" height="16.6" rx="6" fill="#e85b20" />
+        <text x="185.7" y="191.4" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">3 ops</text>
+        <text x="157.7" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Perfil (Frio)</text>
+      
+        <rect x="306.0" y="186.4" width="46.0" height="27.6" rx="6" fill="#94a3b8" />
+        <text x="329.0" y="180.4" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">5 ops</text>
+        <rect x="362.0" y="214.0" width="46.0" height="2.0" rx="6" fill="#e85b20" />
+        <text x="385.0" y="208.0" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">0 ops</text>
+        <text x="357.0" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Perfil (Re-visita)</text>
+      
+        <rect x="505.3" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="528.3" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">28 ops</text>
+        <rect x="561.3" y="208.5" width="46.0" height="5.5" rx="6" fill="#e85b20" />
+        <text x="584.3" y="202.5" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">1 ops</text>
+        <text x="556.3" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">Reset Demo (28 docs)</text>
+      
+      </svg>
+    </div>
+  
+      
+    <div class="chart-card">
+      <div class="chart-head">
+        <h3>Projeção de Leituras por Sessão (100 vs 1.000 Alunos)</h3>
+        <div class="legend">
+          <span><i class="dot dot-before"></i>Antes</span>
+          <span><i class="dot dot-after"></i>Depois</span>
+        </div>
+      </div>
+      <svg viewBox="0 0 680 270" class="svg-chart" role="img" aria-label="Projeção de Leituras por Sessão (100 vs 1.000 Alunos)">
+        
+        <line x1="58" y1="214.0" x2="656" y2="214.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="218.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">0</text>
+      
+        <line x1="58" y1="169.5" x2="656" y2="169.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="173.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">3450</text>
+      
+        <line x1="58" y1="125.0" x2="656" y2="125.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="129.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">6900</text>
+      
+        <line x1="58" y1="80.5" x2="656" y2="80.5" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="84.5" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">10350</text>
+      
+        <line x1="58" y1="36.0" x2="656" y2="36.0" stroke="#ebe3dc" stroke-dasharray="3 3" />
+        <text x="50" y="40.0" text-anchor="end" font-size="11" fill="#827b75" font-weight="700">13800</text>
+      
+        <line x1="58" y1="214" x2="656" y2="214" stroke="#cbd5e1" stroke-width="1.5" />
+        
+        <rect x="156.5" y="198.5" width="46.0" height="15.5" rx="6" fill="#94a3b8" />
+        <text x="179.5" y="192.5" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">1200</text>
+        <rect x="212.5" y="205.0" width="46.0" height="9.0" rx="6" fill="#e85b20" />
+        <text x="235.5" y="199.0" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">700</text>
+        <text x="207.5" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">100 Alunos/dia</text>
+      
+        <rect x="455.5" y="59.2" width="46.0" height="154.8" rx="6" fill="#94a3b8" />
+        <text x="478.5" y="53.2" text-anchor="middle" font-size="11" font-weight="700" fill="#475569">12000</text>
+        <rect x="511.5" y="123.7" width="46.0" height="90.3" rx="6" fill="#e85b20" />
+        <text x="534.5" y="117.7" text-anchor="middle" font-size="11" font-weight="800" fill="#b63f10">7000</text>
+        <text x="506.5" y="248" text-anchor="middle" font-size="12" font-weight="700" fill="#171923">1.000 Alunos/dia</text>
+      
+      </svg>
+    </div>
+  
+    </section>
+
+    <section class="table-card">
+      <h3>Inventário de Otimizações de Queries & Segurança de Índices</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Endpoint / Fluxo</th>
+            <th>Antes</th>
+            <th>Depois</th>
+            <th>Garantia de Regras & Índices</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>GET /users/me/stats + /activity</strong></td>
+            <td>2 queries separadas a <code>activities</code> + leituras duplicadas de <code>progress</code></td>
+            <td>Partilha de <code>readUserActivityDocs</code> + coalescing TTL 10-12s</td>
+            <td><span class="badge-ok">Mantém where(userId == uid)</span></td>
+          </tr>
+          <tr>
+            <td><strong>GET /leaderboard/global & /competitions/active</strong></td>
+            <td>Leituras sequenciais (waterfall) + listagem sem ordenação server-side</td>
+            <td><code>Promise.all</code> + <code>orderBy(totalXp/streakDays, DESC)</code> + cache 12s</td>
+            <td><span class="badge-ok">Índice single-field nativo + fallback</span></td>
+          </tr>
+          <tr>
+            <td><strong>GET /lessons/:id & POST /attempts</strong></td>
+            <td>Reconstrução da árvore de 3 capítulos + pesquisa O(N)</td>
+            <td>Lookup direto O(1) via <code>LESSON_CATALOG_INDEX</code></td>
+            <td><span class="badge-ok">Mesma validação estrita no servidor</span></td>
+          </tr>
+          <tr>
+            <td><strong>POST /claim-bonus, /claim, /reset, /settle</strong></td>
+            <td>Múltiplas escritas sequenciais (até 28 <code>deleteDoc</code>)</td>
+            <td>Commits consolidados em <code>writeBatch</code> / <code>fsCommit</code> + invalidação seletiva</td>
+            <td><span class="badge-ok">Atomicidade + zero leaks cross-user</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  
+    <footer class="meta-row">
+      <span>Gerado em 26/12/2026, 23:36:05</span>
+      <span>Testes reais: Vitest/Node Test (37/37 aprovados) · Vite 8 Build · Benchmarks Node.js + Chromium Headless</span>
+    </footer>
+  </main>
+</body>
+</html>

@@ -3,6 +3,7 @@
  */
 export const ROUTES = {
   home: '/',
+  trial: '/testar',
   loading: '/loading',
   login: '/entrar',
   register: '/registar',

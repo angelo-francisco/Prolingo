@@ -1,0 +1,40 @@
+{
+  "measuredAt": "2026-12-26T15:37:00-08:00",
+  "viewport": "1280x900",
+  "engine": "Chromium (playwright-cli dev server localhost:3000)",
+  "routes": [
+    {
+      "route": "Landing (/)",
+      "pathname": "/",
+      "ttfbMs": 4.5,
+      "domContentLoadedMs": 609.5,
+      "loadMs": 612,
+      "fcpMs": 808,
+      "resourceCount": 46,
+      "domNodes": 304,
+      "consoleErrors": 0
+    },
+    {
+      "route": "Login (/entrar)",
+      "pathname": "/entrar",
+      "ttfbMs": 5.3,
+      "domContentLoadedMs": 644,
+      "loadMs": 646.9,
+      "fcpMs": 868,
+      "resourceCount": 47,
+      "domNodes": 83,
+      "consoleErrors": 0
+    },
+    {
+      "route": "Loading (/loading)",
+      "pathname": "/loading",
+      "ttfbMs": 3.9,
+      "domContentLoadedMs": 569.1,
+      "loadMs": 571.7,
+      "fcpMs": 784,
+      "resourceCount": 44,
+      "domNodes": 74,
+      "consoleErrors": 0
+    }
+  ]
+}

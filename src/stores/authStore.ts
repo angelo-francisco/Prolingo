@@ -1,9 +1,9 @@
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { create } from 'zustand';
 import { APP_CONFIG } from '@/src/config/env';
-import { auth, hasFirebaseConfig } from '@/src/services/firebase';
+import { auth, hasFirebaseConfig } from '@/src/services/firebaseAuth';
 import { repositories } from '@/src/services/repositories';
-import { buildFirebaseSession } from '@/src/services/repositories/firebaseRepositories';
+import { buildFirebaseSession } from '@/src/services/repositories/firebaseSession';
 import type { AuthSession } from '@/src/types/domain';
 
 interface AuthState {

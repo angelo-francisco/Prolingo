@@ -4,9 +4,18 @@ import {
   COURSE_CATALOG,
   MISSION_DEFINITIONS,
   PLAYABLE_LESSON_ORDER,
+  resolveLessonStatus,
 } from '../src/services/repositories/courseCatalog.ts';
 import { getLeagueById, rankParticipants } from '../src/engine/competitionEngine.ts';
-import { fsCommit, fsGetDoc, fsListCollection, type CommitWrite } from './firestoreRest.ts';
+import { CoalescedTtlCache } from '../src/lib/perf/readCache.ts';
+import { buildRankedLeaderboard } from '../src/lib/perf/leaderboardSort.ts';
+import {
+  fsCommit,
+  fsGetDoc,
+  fsListCollection,
+  fsRunQuery,
+  type CommitWrite,
+} from './firestoreRest.ts';
 import type { AuthenticatedUser } from './auth.ts';
 import type {
   ActivityItem,
@@ -15,16 +24,27 @@ import type {
   CompetitionGroup,
   CompetitionParticipant,
   Course,
-  GlobalLeaderboardEntry,
   GlobalLeaderboardResponse,
   LeagueDivisionId,
-  LessonStatus,
   MasterySkill,
   MissionStatus,
   RankingMetric,
   User,
   UserStats,
 } from '../src/types/domain.ts';
+
+export const serverReadCache = new CoalescedTtlCache({
+  defaultTtlMs: 12_000,
+  maxEntries: 500,
+});
+
+export function invalidateUserCache(uid: string): void {
+  serverReadCache.invalidatePrefix(`user:${uid}:`);
+}
+
+export function invalidateLeaderboardCache(): void {
+  serverReadCache.invalidatePrefix('leaderboard:');
+}
 
 export { PLAYABLE_LESSON_ORDER };
 
@@ -508,27 +528,10 @@ export function buildCourseWithStatus(completedIds: string[], claimedBonusIds: s
       ...chapter,
       units: chapter.units.map((unit) => ({
         ...unit,
-        lessons: unit.lessons.map((lesson) => {
-          let status: LessonStatus = 'locked';
-          if (lesson.kind === 'special') {
-            if (claimedSet.has(lesson.id)) {
-              status = 'completed';
-            } else if (lesson.id === 'l-estrela-2') {
-              status = completedSet.has('l-chefe-backtracking') ? 'current' : 'locked';
-            } else if (completedSet.has('l-consultas')) {
-              status = 'current';
-            } else {
-              status = 'locked';
-            }
-          } else if (completedSet.has(lesson.id)) {
-            status = 'completed';
-          } else if (lesson.id === firstUncompletedId) {
-            status = 'current';
-          } else {
-            status = 'locked';
-          }
-          return { ...lesson, status };
-        }),
+        lessons: unit.lessons.map((lesson) => ({
+          ...lesson,
+          status: resolveLessonStatus(lesson, completedSet, claimedSet, firstUncompletedId),
+        })),
       })),
     })),
   };
@@ -624,91 +627,144 @@ export function buildActivityWrite(
 }
 
 export async function readProgressOrInit(uid: string, idToken: string): Promise<StoredProgress> {
-  const existing = await fsGetDoc<StoredProgress>(`users/${uid}/progress/summary`, idToken);
-  if (existing) {
-    return {
-      ...createInitialProgress(uid),
-      ...existing,
-      userId: uid,
-      completedLessonIds: Array.isArray(existing.completedLessonIds) ? existing.completedLessonIds : [],
-      claimedBonusIds: Array.isArray(existing.claimedBonusIds) ? existing.claimedBonusIds : [],
-      weekDaysCompleted:
-        Array.isArray(existing.weekDaysCompleted) && existing.weekDaysCompleted.length === 7
-          ? existing.weekDaysCompleted
-          : [false, false, false, false, false, false, false],
-    };
-  }
-  const initial = createInitialProgress(uid);
-  await fsCommit(
-    [
-      {
-        docPath: `users/${uid}/progress/summary`,
-        mode: 'set',
-        data: initial as unknown as Record<string, unknown>,
-        serverTimestamps: ['updatedAt'],
-      },
-    ],
-    idToken
+  return serverReadCache.getOrFetch(`user:${uid}:progress`, async () => {
+    const existing = await fsGetDoc<StoredProgress>(`users/${uid}/progress/summary`, idToken);
+    if (existing) {
+      return {
+        ...createInitialProgress(uid),
+        ...existing,
+        userId: uid,
+        completedLessonIds: Array.isArray(existing.completedLessonIds) ? existing.completedLessonIds : [],
+        claimedBonusIds: Array.isArray(existing.claimedBonusIds) ? existing.claimedBonusIds : [],
+        weekDaysCompleted:
+          Array.isArray(existing.weekDaysCompleted) && existing.weekDaysCompleted.length === 7
+            ? existing.weekDaysCompleted
+            : [false, false, false, false, false, false, false],
+      };
+    }
+    const initial = createInitialProgress(uid);
+    await fsCommit(
+      [
+        {
+          docPath: `users/${uid}/progress/summary`,
+          mode: 'set',
+          data: initial as unknown as Record<string, unknown>,
+          serverTimestamps: ['updatedAt'],
+        },
+      ],
+      idToken
+    );
+    return initial;
+  });
+}
+
+export interface RawActivityDoc {
+  activityId?: string;
+  _docId?: string;
+  kind?: string;
+  message?: string;
+  createdAt?: string;
+}
+
+export async function readUserActivitiesCached(
+  uid: string,
+  idToken: string
+): Promise<RawActivityDoc[]> {
+  return serverReadCache.getOrFetch(`user:${uid}:activities`, () =>
+    fsRunQuery<RawActivityDoc>({
+      parentPath: `users/${uid}`,
+      collectionId: 'activities',
+      whereField: 'userId',
+      whereValue: uid,
+      limit: 50,
+      idToken,
+    })
   );
-  return initial;
 }
 
 export async function ensureUserProvisioned(authUser: AuthenticatedUser): Promise<StoredProfile> {
-  const existing = await fsGetDoc<StoredProfile>(`users/${authUser.uid}`, authUser.idToken);
-  if (existing) {
-    await readProgressOrInit(authUser.uid, authUser.idToken);
-    return existing;
-  }
+  return serverReadCache.getOrFetch(`user:${authUser.uid}:profile`, async () => {
+    const existing = await fsGetDoc<StoredProfile>(`users/${authUser.uid}`, authUser.idToken);
+    if (existing) {
+      return existing;
+    }
 
-  const displayName = safeDisplayName(authUser.displayName, authUser.email);
-  const username = sanitizeUsername(authUser.email.split('@')[0] ?? authUser.uid.slice(0, 8));
-  const photoURL = safePhotoURL(authUser.photoURL);
-  const profile: StoredProfile = {
-    userId: authUser.uid,
-    displayName,
-    username,
-    email: authUser.email.slice(0, 180),
-    ...(photoURL ? { photoURL } : {}),
-    avatarKey: photoURL ? 'google' : 'owl',
-    joinedAt: new Date().toISOString().slice(0, 10),
-    onboardingCompleted: false,
-    dailyXpGoal: 50,
-    experienceLevel: 'beginner',
-    focusTrack: 'fundamentals',
-    notificationsEnabled: true,
-    soundEnabled: true,
-  };
+    const displayName = safeDisplayName(authUser.displayName, authUser.email);
+    const username = sanitizeUsername(authUser.email.split('@')[0] ?? authUser.uid.slice(0, 8));
+    const photoURL = safePhotoURL(authUser.photoURL);
+    const profile: StoredProfile = {
+      userId: authUser.uid,
+      displayName,
+      username,
+      email: authUser.email.slice(0, 180),
+      ...(photoURL ? { photoURL } : {}),
+      avatarKey: photoURL ? 'google' : 'owl',
+      joinedAt: new Date().toISOString().slice(0, 10),
+      onboardingCompleted: false,
+      dailyXpGoal: 50,
+      experienceLevel: 'beginner',
+      focusTrack: 'fundamentals',
+      notificationsEnabled: true,
+      soundEnabled: true,
+    };
 
-  // Create /users/{uid} FIRST so progress/summary rules check exists(/users/{uid}) passes.
-  await fsCommit(
-    [
-      {
-        docPath: `users/${authUser.uid}`,
-        mode: 'set',
-        data: profile as unknown as Record<string, unknown>,
-        serverTimestamps: ['createdAt', 'updatedAt'],
-      },
-    ],
-    authUser.idToken
-  );
+    // Create /users/{uid} FIRST so progress/summary rules check exists(/users/{uid}) passes.
+    await fsCommit(
+      [
+        {
+          docPath: `users/${authUser.uid}`,
+          mode: 'set',
+          data: profile as unknown as Record<string, unknown>,
+          serverTimestamps: ['createdAt', 'updatedAt'],
+        },
+      ],
+      authUser.idToken
+    );
 
-  const initialProgress = createInitialProgress(authUser.uid);
-  await fsCommit(
-    [
-      {
-        docPath: `users/${authUser.uid}/progress/summary`,
-        mode: 'set',
-        data: initialProgress as unknown as Record<string, unknown>,
-        serverTimestamps: ['updatedAt'],
-      },
-      ...buildSeedWrites(authUser.uid),
-      buildLeaderboardWrite(profile, initialProgress.leagueId, 0, 0, 0),
-      buildActivityWrite(authUser.uid, 'level', 'Conta criada com Google! Bem-vindo ao Prolingo.'),
-    ],
-    authUser.idToken
-  );
+    const initialProgress = createInitialProgress(authUser.uid);
+    await fsCommit(
+      [
+        {
+          docPath: `users/${authUser.uid}/progress/summary`,
+          mode: 'set',
+          data: initialProgress as unknown as Record<string, unknown>,
+          serverTimestamps: ['updatedAt'],
+        },
+        ...buildSeedWrites(authUser.uid),
+        buildLeaderboardWrite(profile, initialProgress.leagueId, 0, 0, 0),
+        buildActivityWrite(authUser.uid, 'level', 'Conta criada com Google! Bem-vindo ao Prolingo.'),
+      ],
+      authUser.idToken
+    );
+    serverReadCache.set(`user:${authUser.uid}:progress`, initialProgress);
+    invalidateLeaderboardCache();
 
-  return profile;
+    return profile;
+  });
+}
+
+async function readOrderedLeaderboardEntries(
+  sortBy: RankingMetric,
+  idToken: string
+): Promise<StoredLeaderboardEntry[]> {
+  const orderByField = sortBy === 'streak' ? 'streakDays' : 'totalXp';
+  return serverReadCache.getOrFetch(`leaderboard:raw:${sortBy}`, async () => {
+    try {
+      const ordered = await fsRunQuery<StoredLeaderboardEntry>({
+        collectionId: 'leaderboard',
+        orderByField,
+        orderByDirection: 'DESCENDING',
+        limit: 100,
+        idToken,
+      });
+      if (ordered.length > 0) {
+        return ordered;
+      }
+    } catch {
+      // Fallback safely to bounded collection listing if a custom index state requires it.
+    }
+    return fsListCollection<StoredLeaderboardEntry>('leaderboard', idToken, 100);
+  });
 }
 
 export async function getGlobalLeaderboard(
@@ -717,7 +773,7 @@ export async function getGlobalLeaderboard(
   sortBy: RankingMetric,
   idToken: string
 ): Promise<GlobalLeaderboardResponse> {
-  const rawEntries = await fsListCollection<StoredLeaderboardEntry>('leaderboard', idToken, 100);
+  const rawEntries = await readOrderedLeaderboardEntries(sortBy, idToken);
   const existingMine = rawEntries.find((e) => e.userId === profile.userId);
   const needsSync =
     !existingMine ||
@@ -742,66 +798,26 @@ export async function getGlobalLeaderboard(
       ],
       idToken
     );
+    invalidateLeaderboardCache();
   }
 
-  const byUser = new Map<string, StoredLeaderboardEntry>();
-  for (const entry of rawEntries) {
-    if (!entry.userId) continue;
-    byUser.set(entry.userId, entry);
-  }
+  const mergedEntries: StoredLeaderboardEntry[] = [
+    ...rawEntries.filter((e) => e.userId && e.userId !== profile.userId),
+    {
+      userId: profile.userId,
+      displayName: profile.displayName,
+      username: profile.username,
+      avatarKey: profile.avatarKey,
+      ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
+      leagueId: progress.leagueId,
+      weeklyXp: progress.weeklyXp,
+      totalXp: progress.totalXp,
+      streakDays: progress.streakDays,
+      updatedAt: new Date().toISOString(),
+    },
+  ];
 
-  byUser.set(profile.userId, {
-    userId: profile.userId,
-    displayName: profile.displayName,
-    username: profile.username,
-    avatarKey: profile.avatarKey,
-    ...(profile.photoURL ? { photoURL: profile.photoURL } : {}),
-    leagueId: progress.leagueId,
-    weeklyXp: progress.weeklyXp,
-    totalXp: progress.totalXp,
-    streakDays: progress.streakDays,
-    updatedAt: new Date().toISOString(),
-  });
-
-  const normalized: GlobalLeaderboardEntry[] = Array.from(byUser.values()).map((entry) => ({
-    userId: entry.userId,
-    displayName: entry.displayName,
-    username: entry.username.startsWith('@') ? entry.username : `@${entry.username}`,
-    avatarKey: entry.avatarKey,
-    ...(entry.photoURL ? { photoURL: entry.photoURL } : {}),
-    totalXp: typeof entry.totalXp === 'number' ? Math.max(0, entry.totalXp) : Math.max(0, entry.weeklyXp ?? 0),
-    streakDays: typeof entry.streakDays === 'number' ? Math.max(0, entry.streakDays) : 0,
-    position: 1,
-    isCurrentUser: entry.userId === profile.userId,
-    updatedAt: entry.updatedAt ?? new Date().toISOString(),
-  }));
-
-  normalized.sort((a, b) => {
-    if (sortBy === 'streak') {
-      return (
-        b.streakDays - a.streakDays ||
-        b.totalXp - a.totalXp ||
-        a.userId.localeCompare(b.userId)
-      );
-    }
-    return (
-      b.totalXp - a.totalXp ||
-      b.streakDays - a.streakDays ||
-      a.userId.localeCompare(b.userId)
-    );
-  });
-
-  const ranked = normalized.map((entry, idx) => ({
-    ...entry,
-    position: idx + 1,
-  }));
-
-  return {
-    sortBy,
-    entries: ranked,
-    totalUsers: ranked.length,
-    currentUserEntry: ranked.find((e) => e.isCurrentUser) ?? null,
-  };
+  return buildRankedLeaderboard(mergedEntries, profile.userId, sortBy);
 }
 
 export async function buildCompetitionGroup(
@@ -814,7 +830,7 @@ export async function buildCompetitionGroup(
   void _league;
   const competition = getCompetitionWindow();
 
-  const realEntries = await fsListCollection<StoredLeaderboardEntry>('leaderboard', idToken, 100);
+  const realEntries = await readOrderedLeaderboardEntries('xp', idToken);
 
   const participantMap = new Map<string, CompetitionParticipant>();
   for (const entry of realEntries) {
@@ -854,7 +870,7 @@ export async function buildCompetitionGroup(
   }
 
   return {
-    id: `grp-global`,
+    id: 'grp-global',
     competitionId: competition.id,
     leagueId,
     participants: rankParticipants(Array.from(participantMap.values()), leagueId),

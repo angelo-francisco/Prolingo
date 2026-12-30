@@ -1,15 +1,99 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { Flame, Trophy, Zap } from 'lucide-react';
 import { useGlobalLeaderboard } from '@/src/hooks/queries';
 import { Avatar } from '@/src/components/ui/Avatar';
 import { OwlMascot } from '@/src/components/ui/OwlMascot';
 import { ErrorState, LoadingState } from '@/src/components/ui/States';
 import { formatNumberPt } from '@/src/engine/levelEngine';
-import type { RankingMetric } from '@/src/types/domain';
+import type { GlobalLeaderboardEntry, RankingMetric } from '@/src/types/domain';
 
 function formatStreak(days: number): string {
   return days === 1 ? '1 dia' : `${formatNumberPt(days)} dias`;
 }
+
+const LeaderboardRow = memo(function LeaderboardRow({
+  entry,
+  sortBy,
+}: {
+  entry: GlobalLeaderboardEntry;
+  sortBy: RankingMetric;
+}) {
+  return (
+    <div
+      className={`px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
+        entry.isCurrentUser ? 'bg-primary-soft' : 'hover:bg-surface-subtle/50'
+      }`}
+    >
+      <div className="flex items-center gap-3 min-w-0">
+        <span
+          className={`w-7 text-center text-sm font-extrabold tabular-nums shrink-0 ${
+            entry.position === 1
+              ? 'text-amber-600'
+              : entry.position === 3 || entry.isCurrentUser
+              ? 'text-primary'
+              : 'text-muted'
+          }`}
+        >
+          #{entry.position}
+        </span>
+
+        <Avatar
+          avatarKey={entry.avatarKey}
+          photoURL={entry.photoURL}
+          name={entry.displayName}
+          size="sm"
+        />
+
+        <div className="min-w-0">
+          <p
+            className={`text-sm truncate ${
+              entry.isCurrentUser
+                ? 'font-extrabold text-primary-soft-ink'
+                : 'font-semibold text-ink'
+            }`}
+          >
+            {entry.displayName}
+            {entry.isCurrentUser ? ' (Tu)' : ''}
+          </p>
+          <p className="text-xs font-medium text-muted truncate">{entry.username}</p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 shrink-0 tabular-nums">
+        <span
+          className={`text-xs font-bold hidden sm:inline-flex items-center gap-1 ${
+            sortBy === 'streak' ? 'text-primary' : 'text-muted'
+          }`}
+        >
+          <Flame className="w-3.5 h-3.5" />
+          {formatStreak(entry.streakDays)}
+        </span>
+        <span
+          className={`text-sm font-extrabold inline-flex items-center gap-1 ${
+            entry.isCurrentUser
+              ? 'text-primary'
+              : sortBy === 'xp'
+              ? 'text-ink'
+              : 'text-muted'
+          }`}
+        >
+          {sortBy === 'streak' ? (
+            <>
+              <Flame className="w-4 h-4 text-primary fill-primary sm:hidden" />
+              <span className="sm:hidden">{formatStreak(entry.streakDays)}</span>
+              <span className="hidden sm:inline">{formatNumberPt(entry.totalXp)} XP</span>
+            </>
+          ) : (
+            <>
+              <Zap className="w-3.5 h-3.5 text-primary fill-primary" />
+              {formatNumberPt(entry.totalXp)} XP
+            </>
+          )}
+        </span>
+      </div>
+    </div>
+  );
+});
 
 export function LeaguesPage() {
   const [sortBy, setSortBy] = useState<RankingMetric>('xp');
@@ -93,82 +177,7 @@ export function LeaguesPage() {
 
         <div className="bg-surface rounded-3xl shadow-soft overflow-hidden divide-y divide-border-hairline">
           {entries.map((entry) => (
-            <div
-              key={entry.userId}
-              className={`px-5 py-3.5 flex items-center justify-between gap-3 transition-colors ${
-                entry.isCurrentUser ? 'bg-primary-soft' : 'hover:bg-surface-subtle/50'
-              }`}
-            >
-              <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`w-7 text-center text-sm font-extrabold tabular-nums shrink-0 ${
-                    entry.position === 1
-                      ? 'text-amber-600'
-                      : entry.position === 3 || entry.isCurrentUser
-                      ? 'text-primary'
-                      : 'text-muted'
-                  }`}
-                >
-                  #{entry.position}
-                </span>
-
-                <Avatar
-                  avatarKey={entry.avatarKey}
-                  photoURL={entry.photoURL}
-                  name={entry.displayName}
-                  size="sm"
-                />
-
-                <div className="min-w-0">
-                  <p
-                    className={`text-sm truncate ${
-                      entry.isCurrentUser
-                        ? 'font-extrabold text-primary-soft-ink'
-                        : 'font-semibold text-ink'
-                    }`}
-                  >
-                    {entry.displayName}
-                    {entry.isCurrentUser ? ' (Tu)' : ''}
-                  </p>
-                  <p className="text-xs font-medium text-muted truncate">{entry.username}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 shrink-0 tabular-nums">
-                <span
-                  className={`text-xs font-bold hidden sm:inline-flex items-center gap-1 ${
-                    sortBy === 'streak' ? 'text-primary' : 'text-muted'
-                  }`}
-                >
-                  <Flame className="w-3.5 h-3.5" />
-                  {formatStreak(entry.streakDays)}
-                </span>
-                <span
-                  className={`text-sm font-extrabold inline-flex items-center gap-1 ${
-                    entry.isCurrentUser
-                      ? 'text-primary'
-                      : sortBy === 'xp'
-                      ? 'text-ink'
-                      : 'text-muted'
-                  }`}
-                >
-                  {sortBy === 'streak' ? (
-                    <>
-                      <Flame className="w-4 h-4 text-primary fill-primary sm:hidden" />
-                      <span className="sm:hidden">{formatStreak(entry.streakDays)}</span>
-                      <span className="hidden sm:inline">
-                        {formatNumberPt(entry.totalXp)} XP
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="w-3.5 h-3.5 text-primary fill-primary" />
-                      {formatNumberPt(entry.totalXp)} XP
-                    </>
-                  )}
-                </span>
-              </div>
-            </div>
+            <LeaderboardRow key={entry.userId} entry={entry} sortBy={sortBy} />
           ))}
         </div>
       </section>

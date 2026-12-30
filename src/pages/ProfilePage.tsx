@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -60,17 +60,39 @@ export function ProfilePage() {
   const [username, setUsername] = useState('');
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
+  const allLessons = useMemo(
+    () => course?.chapters.flatMap((c) => c.units.flatMap((u) => u.lessons)) ?? [],
+    [course]
+  );
+  const completedCount = useMemo(
+    () => allLessons.filter((l) => l.status === 'completed').length,
+    [allLessons]
+  );
+  const unlockedIds = useMemo(
+    () =>
+      new Set(
+        achievementsData?.userAchievements
+          .filter((ua) => ua.unlocked)
+          .map((ua) => ua.achievementId)
+      ),
+    [achievementsData]
+  );
+  const previewAchievements = useMemo(
+    () => achievementsData?.definitions.slice(0, 6) ?? [],
+    [achievementsData]
+  );
+  const daysCompletedThisWeek = useMemo(
+    () => stats?.weekDaysCompleted.filter(Boolean).length ?? 0,
+    [stats?.weekDaysCompleted]
+  );
+  const recentActivities = useMemo(
+    () => (activities ?? []).slice(0, 4),
+    [activities]
+  );
+  const todayIdx = getWeekdayIndexMondayFirst(new Date());
+
   if (isLoading) return <LoadingState message="A carregar perfil..." />;
   if (isError || !user || !stats) return <ErrorState onRetry={() => void refetch()} />;
-
-  const allLessons = course?.chapters.flatMap((c) => c.units.flatMap((u) => u.lessons)) ?? [];
-  const completedCount = allLessons.filter((l) => l.status === 'completed').length;
-  const unlockedIds = new Set(
-    achievementsData?.userAchievements.filter((ua) => ua.unlocked).map((ua) => ua.achievementId)
-  );
-  const previewAchievements = achievementsData?.definitions.slice(0, 6) ?? [];
-  const daysCompletedThisWeek = stats.weekDaysCompleted.filter(Boolean).length;
-  const todayIdx = getWeekdayIndexMondayFirst(new Date());
 
   function openEditModal() {
     if (!user) return;
@@ -345,12 +367,12 @@ export function ProfilePage() {
           <section className="flex flex-col gap-3">
             <h2 className="font-display text-xl font-semibold text-ink px-1">Atividade recente</h2>
             <div className="bg-surface rounded-3xl shadow-soft divide-y divide-border-hairline px-5">
-              {(activities ?? []).length === 0 ? (
+              {recentActivities.length === 0 ? (
                 <p className="py-5 text-sm font-medium text-muted text-center">
                   Completa a tua primeira lição para veres a tua atividade aqui.
                 </p>
               ) : (
-                (activities ?? []).slice(0, 4).map((item) => (
+                recentActivities.map((item) => (
                   <div key={item.id} className="py-4 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                       {item.kind === 'lesson' ? (

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, HelpCircle, Play, Volume2, VolumeX } from 'lucide-react';
 import {
   PLAYGROUND_MOODS,
@@ -10,6 +10,7 @@ import {
   type PrologShowcaseItem,
 } from '@/src/lib/prolog-owl';
 import { isSoundMuted, playSound, setSoundMuted } from '@/src/lib/soundEffects';
+import { TrialTransitionOverlay } from '@/src/components/landing/TrialTransitionOverlay';
 import { APP_CONFIG } from '@/src/config/env';
 import { ROUTES } from '@/src/types/navigation';
 
@@ -121,9 +122,11 @@ function PrologShowcaseRow({
 }
 
 export function LandingPage() {
+  const navigate = useNavigate();
   const [heroMoodIdx, setHeroMoodIdx] = useState<number | null>(null);
   const [playgroundIdx, setPlaygroundIdx] = useState(1);
   const [muted, setMuted] = useState<boolean>(() => isSoundMuted());
+  const [trialLaunching, setTrialLaunching] = useState(false);
 
   const heroOwlState = heroMoodIdx === null ? 'wave' : PLAYGROUND_MOODS[heroMoodIdx].state;
   const heroOwlMessage =
@@ -151,11 +154,26 @@ export function LandingPage() {
     }
   };
 
+  const handleStartTrial = () => {
+    if (trialLaunching) return;
+    playSound('pair_match');
+    setTrialLaunching(true);
+  };
+
+  const handleTrialTransitionComplete = useCallback(() => {
+    navigate(`${ROUTES.trial}?autostart=1`);
+  }, [navigate]);
+
   return (
     <div className="min-h-screen bg-ground text-ink flex flex-col">
+      <TrialTransitionOverlay
+        open={trialLaunching}
+        onComplete={handleTrialTransitionComplete}
+      />
+
       {/* 3-Zone Top Bar */}
       <header className="w-full sticky top-0 z-30 bg-ground/90 backdrop-blur-md border-b border-border-hairline">
-        <div className="max-w-5xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-8">
           <Link
             to={ROUTES.home}
             className="font-display text-2xl font-bold text-primary tracking-tight whitespace-nowrap shrink-0"
@@ -187,10 +205,17 @@ export function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={handleStartTrial}
+              className="border-2 border-primary/85 text-primary hover:bg-primary-soft font-display font-semibold text-sm px-4 sm:px-5 py-2 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+            >
+              Testar
+            </button>
             <Link
               to={ROUTES.login}
-              className="btn-tactile-primary bg-primary hover:bg-primary-hover text-white font-display font-semibold text-sm px-5 py-2.5 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+              className="btn-tactile-primary bg-primary hover:bg-primary-hover text-white font-display font-semibold text-sm px-4 sm:px-5 py-2.5 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
             >
               Entrar
             </Link>
@@ -262,7 +287,7 @@ export function LandingPage() {
               <PrologOwl
                 state={activeMood.state}
                 size={196}
-                speed={activeMood.state === 'walk' ? 1.15 : 1}
+                speed={activeMood.state === 'walk' || activeMood.state === 'run' ? 1.15 : 1}
                 message={activeMood.message}
                 onClick={() =>
                   handleSelectMood(getNextMoodIndex(playgroundIdx, PLAYGROUND_MOODS.length))
@@ -273,7 +298,7 @@ export function LandingPage() {
             <div
               role="group"
               aria-label="Reações do Inspector Coruja"
-              className="flex flex-wrap items-center justify-center gap-2.5 max-w-2xl"
+              className="flex flex-wrap items-center justify-center gap-2.5 max-w-4xl"
             >
               {PLAYGROUND_MOODS.map((mood, index) => {
                 const isSelected = index === playgroundIdx;

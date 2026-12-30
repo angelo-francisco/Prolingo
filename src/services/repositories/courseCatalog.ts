@@ -1,4 +1,4 @@
-import type { Achievement, Course, Mission } from '@/src/types/domain';
+import type { Achievement, Course, Lesson, LessonStatus, Mission } from '@/src/types/domain';
 
 /**
  * Ordered list of playable (non-star) lesson IDs.
@@ -1325,3 +1325,44 @@ export const ACHIEVEMENT_DEFINITIONS: Achievement[] = [
     target: 15,
   },
 ];
+
+export const LESSON_CATALOG_INDEX: ReadonlyMap<string, Lesson> = new Map(
+  COURSE_CATALOG.chapters.flatMap((chapter) =>
+    chapter.units.flatMap((unit) => unit.lessons.map((lesson) => [lesson.id, lesson] as const))
+  )
+);
+
+export function resolveLessonStatus(
+  lesson: Lesson,
+  completedSet: ReadonlySet<string>,
+  claimedSet: ReadonlySet<string>,
+  firstUncompletedId: string | null
+): LessonStatus {
+  if (lesson.kind === 'special') {
+    if (claimedSet.has(lesson.id)) return 'completed';
+    if (lesson.id === 'l-estrela-2') {
+      return completedSet.has('l-chefe-backtracking') ? 'current' : 'locked';
+    }
+    return completedSet.has('l-consultas') ? 'current' : 'locked';
+  }
+  if (completedSet.has(lesson.id)) return 'completed';
+  if (lesson.id === firstUncompletedId) return 'current';
+  return 'locked';
+}
+
+export function getLessonWithStatusById(
+  lessonId: string,
+  completedIds: readonly string[],
+  claimedBonusIds: readonly string[]
+): Lesson | null {
+  const base = LESSON_CATALOG_INDEX.get(lessonId);
+  if (!base) return null;
+  const completedSet = new Set(completedIds);
+  const claimedSet = new Set(claimedBonusIds);
+  const firstUncompletedId = PLAYABLE_LESSON_ORDER.find((id) => !completedSet.has(id)) ?? null;
+  return {
+    ...base,
+    status: resolveLessonStatus(base, completedSet, claimedSet, firstUncompletedId),
+  };
+}
+

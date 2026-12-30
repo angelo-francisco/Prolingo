@@ -24,6 +24,8 @@ export function useUserProfile() {
   return useQuery({
     queryKey: QUERY_KEYS.profile,
     queryFn: () => repositories.user.getProfile(),
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -31,6 +33,8 @@ export function useUserStats() {
   return useQuery({
     queryKey: QUERY_KEYS.stats,
     queryFn: () => repositories.user.getStats(),
+    staleTime: 25_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -38,6 +42,8 @@ export function useRecentActivity() {
   return useQuery({
     queryKey: QUERY_KEYS.activity,
     queryFn: () => repositories.user.getRecentActivity(),
+    staleTime: 30_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -45,6 +51,8 @@ export function useCourse() {
   return useQuery({
     queryKey: QUERY_KEYS.course,
     queryFn: () => repositories.learning.getCourse(),
+    staleTime: 45_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -53,6 +61,8 @@ export function useLesson(lessonId: string | undefined) {
     queryKey: QUERY_KEYS.lesson(lessonId ?? ''),
     queryFn: () => repositories.learning.getLessonById(lessonId ?? ''),
     enabled: Boolean(lessonId),
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -60,6 +70,8 @@ export function useMissions() {
   return useQuery({
     queryKey: QUERY_KEYS.missions,
     queryFn: () => repositories.missions.getMissions(),
+    staleTime: 30_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -67,6 +79,8 @@ export function useAchievements() {
   return useQuery({
     queryKey: QUERY_KEYS.achievements,
     queryFn: () => repositories.achievements.getAchievements(),
+    staleTime: 45_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -74,6 +88,8 @@ export function useActiveCompetition() {
   return useQuery({
     queryKey: QUERY_KEYS.competition,
     queryFn: () => repositories.competitions.getActiveCompetition(),
+    staleTime: 30_000,
+    gcTime: 10 * 60_000,
   });
 }
 
@@ -81,6 +97,9 @@ export function useGlobalLeaderboard(sortBy: RankingMetric) {
   return useQuery({
     queryKey: QUERY_KEYS.globalLeaderboard(sortBy),
     queryFn: () => repositories.competitions.getGlobalLeaderboard(sortBy),
+    staleTime: 25_000,
+    gcTime: 10 * 60_000,
+    placeholderData: (previousData) => previousData,
   });
 }
 
