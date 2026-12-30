@@ -1,9 +1,6 @@
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
+import type { User as FirebaseUser } from 'firebase/auth';
 import { create } from 'zustand';
 import { APP_CONFIG } from '@/src/config/env';
-import { auth, hasFirebaseConfig } from '@/src/services/firebaseAuth';
-import { repositories } from '@/src/services/repositories';
-import { buildFirebaseSession } from '@/src/services/repositories/firebaseSession';
 import type { AuthSession } from '@/src/types/domain';
 
 interface AuthState {
@@ -21,42 +18,111 @@ export const useAuthStore = create<AuthState>((set) => ({
   hydrated: false,
 
   hydrate: () => {
+    let active = true;
+    let unsubscribeAuth: (() => void) | null = null;
+    let settled = false;
+
+    const finishTimeout = setTimeout(() => {
+      if (!settled && active) {
+        settled = true;
+        set({ hydrated: true });
+      }
+    }, 1500);
+
     if (APP_CONFIG.dataSource !== 'firebase' && APP_CONFIG.dataSource !== 'api') {
-      void repositories.auth
-        .getSession()
-        .then((session) => set({ session, hydrated: true }))
-        .catch(() => set({ session: null, hydrated: true }));
-      return () => undefined;
-    }
-
-    if (!hasFirebaseConfig) {
-      set({ firebaseUser: null, session: null, hydrated: true });
-      return () => undefined;
-    }
-
-    const unsubscribe = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser) {
-        set({
-          firebaseUser: fbUser,
-          session: buildFirebaseSession(fbUser),
-          hydrated: true,
+      void import('@/src/services/repositories')
+        .then(({ repositories }) => repositories.auth.getSession())
+        .then((session) => {
+          if (!active) return;
+          settled = true;
+          clearTimeout(finishTimeout);
+          set({ session, hydrated: true });
+        })
+        .catch(() => {
+          if (!active) return;
+          settled = true;
+          clearTimeout(finishTimeout);
+          set({ session: null, hydrated: true });
         });
-      } else {
+
+      return () => {
+        active = false;
+        clearTimeout(finishTimeout);
+      };
+    }
+
+    void Promise.all([
+      import('firebase/auth'),
+      import('@/src/services/firebaseAuth'),
+      import('@/src/services/repositories/firebaseSession'),
+    ])
+      .then(([{ onAuthStateChanged }, { auth, hasFirebaseConfig }, { buildFirebaseSession }]) => {
+        if (!active) return;
+        if (!hasFirebaseConfig || !auth) {
+          settled = true;
+          clearTimeout(finishTimeout);
+          set({ firebaseUser: null, session: null, hydrated: true });
+          return;
+        }
+
+        unsubscribeAuth = onAuthStateChanged(
+          auth,
+          (fbUser) => {
+            if (!active) return;
+            settled = true;
+            clearTimeout(finishTimeout);
+            if (fbUser) {
+              set({
+                firebaseUser: fbUser,
+                session: buildFirebaseSession(fbUser),
+                hydrated: true,
+              });
+            } else {
+              set({
+                firebaseUser: null,
+                session: null,
+                hydrated: true,
+              });
+            }
+          },
+          () => {
+            if (!active) return;
+            settled = true;
+            clearTimeout(finishTimeout);
+            set({
+              firebaseUser: null,
+              session: null,
+              hydrated: true,
+            });
+          }
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+        settled = true;
+        clearTimeout(finishTimeout);
         set({
           firebaseUser: null,
           session: null,
           hydrated: true,
         });
-      }
-    });
+      });
 
-    return unsubscribe;
+    return () => {
+      active = false;
+      clearTimeout(finishTimeout);
+      unsubscribeAuth?.();
+    };
   },
 
   setSession: (session) => set({ session, hydrated: true }),
 
   clearSession: async () => {
-    await repositories.auth.logout();
-    set({ session: null, firebaseUser: null });
+    try {
+      const { repositories } = await import('@/src/services/repositories');
+      await repositories.auth.logout();
+    } finally {
+      set({ session: null, firebaseUser: null });
+    }
   },
 }));

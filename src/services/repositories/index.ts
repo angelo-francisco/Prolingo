@@ -1,6 +1,5 @@
 import { APP_CONFIG } from '@/src/config/env';
 import type { AppRepositories } from './interfaces';
-import { createApiRepositories } from './apiRepositories';
 
 function createLazyRepositories(loader: () => Promise<AppRepositories>): AppRepositories {
   let instancePromise: Promise<AppRepositories> | null = null;
@@ -66,4 +65,6 @@ export const repositories: AppRepositories =
         ? createLazyRepositories(() =>
             import('./firebaseRepositories').then((m) => m.createFirebaseRepositories())
           )
-        : createApiRepositories();
+        : createLazyRepositories(() =>
+            import('./apiRepositories').then((m) => m.createApiRepositories())
+          );

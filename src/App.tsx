@@ -7,10 +7,8 @@ import { AppShell } from '@/src/components/layout/AppShell';
 import { ToastViewport } from '@/src/components/ui/ToastViewport';
 import { ErrorBoundary } from '@/src/components/ui/ErrorBoundary';
 import { LoadingScreen } from '@/src/pages/LoadingScreen';
+import { LandingPage } from '@/src/pages/LandingPage';
 
-const LandingPage = lazy(() =>
-  import('@/src/pages/LandingPage').then((m) => ({ default: m.LandingPage }))
-);
 const TrialLessonPage = lazy(() =>
   import('@/src/pages/TrialLessonPage').then((m) => ({ default: m.TrialLessonPage }))
 );
@@ -57,7 +55,11 @@ const queryClient = new QueryClient({
 });
 
 function RequireAuth({ children }: { children: ReactNode }) {
+  const hydrated = useAuthStore((s) => s.hydrated);
   const session = useAuthStore((s) => s.session);
+  if (!hydrated) {
+    return <LoadingScreen />;
+  }
   if (!session) {
     return <Navigate to={ROUTES.login} replace />;
   }
@@ -87,14 +89,10 @@ function AppRoutes() {
   }, [hydrate]);
 
   useEffect(() => {
-    if (!session) {
+    if (hydrated && !session) {
       queryClient.clear();
     }
-  }, [session]);
-
-  if (!hydrated) {
-    return <LoadingScreen />;
-  }
+  }, [hydrated, session]);
 
   return (
     <Suspense fallback={<LoadingScreen />}>
