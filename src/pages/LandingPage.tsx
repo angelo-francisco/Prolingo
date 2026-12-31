@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, HelpCircle, Play, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Code2, HelpCircle, Play, Volume2, VolumeX } from 'lucide-react';
 import {
   PLAYGROUND_MOODS,
   PROLOG_SHOWCASE_ITEMS,
@@ -203,6 +203,12 @@ export function LandingPage() {
             >
               Começar
             </a>
+            <Link
+              to={ROUTES.editor}
+              className="hover:text-primary transition-colors whitespace-nowrap shrink-0"
+            >
+              Editor
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
@@ -234,13 +240,22 @@ export function LandingPage() {
               <p className="text-lg font-medium text-muted leading-relaxed max-w-md text-pretty">
                 Factos, regras e unificação em lições curtas ao lado do Inspector Coruja.
               </p>
-              <Link
-                to={ROUTES.login}
-                className="btn-tactile-primary bg-primary hover:bg-primary-hover text-white font-display font-semibold text-base px-8 py-4 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-              >
-                Começar agora
-                <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
-              </Link>
+              <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
+                <Link
+                  to={ROUTES.login}
+                  className="btn-tactile-primary bg-primary hover:bg-primary-hover text-white font-display font-semibold text-base px-8 py-4 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  Começar agora
+                  <ArrowRight className="w-5 h-5 shrink-0" aria-hidden="true" />
+                </Link>
+                <Link
+                  to={ROUTES.editor}
+                  className="border-2 border-border-hairline hover:border-primary/50 bg-surface text-ink hover:text-primary font-display font-semibold text-base px-6 py-4 rounded-2xl whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                >
+                  <Code2 className="w-5 h-5 shrink-0" aria-hidden="true" />
+                  Abrir editor
+                </Link>
+              </div>
             </div>
 
             <div className="md:col-span-5 flex flex-col items-center justify-center">

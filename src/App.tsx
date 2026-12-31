@@ -47,6 +47,12 @@ const SettingsPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('@/src/pages/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
+const GuestEditorPage = lazy(() =>
+  import('@/src/pages/GuestEditorPage').then((m) => ({ default: m.GuestEditorPage }))
+);
+const WorkspaceEditorPage = lazy(() =>
+  import('@/src/pages/WorkspaceEditorPage').then((m) => ({ default: m.WorkspaceEditorPage }))
+);
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -170,6 +176,14 @@ function AppRoutes() {
         {/* Protected Admin Console (enforces Google + Firebase Phone SMS + Authenticator TOTP) */}
         <Route path={ROUTES.admin} element={<AdminPage />} />
 
+        {/* Public Simple Single-Folder Prolog Editor (localStorage for guests) */}
+        <Route
+          path={ROUTES.editor}
+          element={
+            session ? <Navigate to={ROUTES.workspace} replace /> : <GuestEditorPage />
+          }
+        />
+
         {/* Fullscreen Interactive Lesson Player */}
         <Route
           path={ROUTES.lessonPattern}
@@ -191,6 +205,7 @@ function AppRoutes() {
           }
         >
           <Route path={ROUTES.map} element={<LearningMapPage />} />
+          <Route path={ROUTES.workspace} element={<WorkspaceEditorPage />} />
           <Route path={ROUTES.leagues} element={<LeaguesPage />} />
           <Route path={ROUTES.missions} element={<MissionsPage />} />
           <Route path={ROUTES.profile} element={<ProfilePage />} />

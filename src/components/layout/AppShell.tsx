@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Award,
   ChevronUp,
+  Code2,
   Flag,
   Map,
   Settings,
@@ -22,6 +23,8 @@ function NavIcon({ icon, className }: { icon: PrimaryNavItem['icon']; className?
   switch (icon) {
     case 'map':
       return <Map className={className} />;
+    case 'code':
+      return <Code2 className={className} />;
     case 'trophy':
       return <Trophy className={className} />;
     case 'flag':
@@ -254,7 +257,11 @@ export function AppShell({ animated = true }: AppShellProps) {
         ref={scrollContainerRef}
         className="flex-1 min-w-0 min-h-0 flex flex-col lg:h-full lg:overflow-y-auto"
       >
-        <main className="flex-1 w-full pb-28 lg:pb-12">
+        <main
+          className={`flex-1 w-full ${
+            pathname === ROUTES.workspace ? 'pb-24 lg:pb-0' : 'pb-28 lg:pb-12'
+          }`}
+        >
           <Outlet />
         </main>
       </div>
@@ -262,14 +269,14 @@ export function AppShell({ animated = true }: AppShellProps) {
       {/* Tablet / Mobile Floating Bottom Navigation Dock */}
       <nav
         aria-label="Navegação principal"
-        className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-surface/95 backdrop-blur-md shadow-float rounded-full px-5 py-2.5 flex items-center gap-5 sm:gap-7"
+        className="lg:hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] bg-surface/95 backdrop-blur-md shadow-float rounded-full px-3 sm:px-5 py-2.5 flex items-center gap-2 sm:gap-5"
       >
         {PRIMARY_NAV_ITEMS.map((item) => (
           <NavLink
             key={item.key}
             to={item.path}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              `flex flex-col items-center gap-0.5 px-2 sm:px-2.5 py-1 rounded-full transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                 isActive ? 'text-primary' : 'text-muted hover:text-ink'
               }`
             }

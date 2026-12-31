@@ -7,6 +7,9 @@ import type {
   CompetitionGroup,
   CompetitionResolution,
   Course,
+  EditorFile,
+  EditorFolder,
+  EditorWorkspace,
   GlobalLeaderboardResponse,
   Lesson,
   LessonAnswerRecord,
@@ -22,6 +25,7 @@ import type {
   UserMission,
   UserStats,
 } from '@/src/types/domain';
+import type { CompilerSettings } from '@/src/lib/editor/compilerSettings';
 
 /**
  * Repository contracts isolating business logic and UI from mock data vs HTTP DRF backend.
@@ -83,6 +87,21 @@ export interface CompetitionRepository {
   sendChallenge(targetUsername: string): Promise<{ sent: boolean; message: string }>;
 }
 
+export interface EditorRepository {
+  getWorkspace(): Promise<EditorWorkspace>;
+  createFolder(name: string): Promise<EditorFolder>;
+  renameFolder(folderId: string, name: string): Promise<EditorFolder>;
+  deleteFolder(folderId: string): Promise<{ deletedFolderId: string; deletedFileIds: string[] }>;
+  createFile(params: { folderId: string; name: string; content?: string }): Promise<EditorFile>;
+  updateFile(
+    fileId: string,
+    payload: { folderId?: string; name?: string; content?: string }
+  ): Promise<EditorFile>;
+  deleteFile(fileId: string): Promise<{ deletedFileId: string }>;
+  getCompilerSettings(): Promise<CompilerSettings>;
+  updateCompilerSettings(settings: CompilerSettings): Promise<CompilerSettings>;
+}
+
 export interface AppRepositories {
   auth: AuthRepository;
   user: UserRepository;
@@ -90,4 +109,5 @@ export interface AppRepositories {
   missions: MissionRepository;
   achievements: AchievementRepository;
   competitions: CompetitionRepository;
+  editor: EditorRepository;
 }

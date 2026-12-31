@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { repositories } from '@/src/services/repositories';
 import { useAuthStore } from '@/src/stores/authStore';
 import type {
+  EditorWorkspace,
   LessonAnswerRecord,
   OnboardingPreferences,
   RankingMetric,
   UpdateProfilePayload,
 } from '@/src/types/domain';
+import type { CompilerSettings } from '@/src/lib/editor/compilerSettings';
 
 export const QUERY_KEYS = {
   profile: ['user', 'profile'] as const,
@@ -19,6 +21,8 @@ export const QUERY_KEYS = {
   competition: ['competition', 'active'] as const,
   globalLeaderboardRoot: ['leaderboard'] as const,
   globalLeaderboard: (sortBy: RankingMetric) => ['leaderboard', 'global', sortBy] as const,
+  editorWorkspace: ['editor', 'workspace'] as const,
+  editorSettings: ['editor', 'settings'] as const,
 } as const;
 
 export function useUserProfile() {
@@ -214,6 +218,145 @@ export function useResetDemoMutation() {
     mutationFn: () => repositories.user.resetDemoData(),
     onSuccess: () => {
       void qc.invalidateQueries();
+    },
+  });
+}
+
+export function useEditorWorkspace() {
+  return useQuery({
+    queryKey: QUERY_KEYS.editorWorkspace,
+    queryFn: () => repositories.editor.getWorkspace(),
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+  });
+}
+
+export function useCreateEditorFolderMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string) => repositories.editor.createFolder(name),
+    onSuccess: (created) => {
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old ? { ...old, folders: [...old.folders, created] } : { folders: [created], files: [] }
+      );
+    },
+  });
+}
+
+export function useRenameEditorFolderMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ folderId, name }: { folderId: string; name: string }) =>
+      repositories.editor.renameFolder(folderId, name),
+    onSuccess: (updated) => {
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old
+          ? {
+              ...old,
+              folders: old.folders.map((f) => (f.id === updated.id ? updated : f)),
+            }
+          : old
+      );
+    },
+  });
+}
+
+export function useDeleteEditorFolderMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (folderId: string) => repositories.editor.deleteFolder(folderId),
+    onSuccess: ({ deletedFolderId, deletedFileIds }) => {
+      const removed = new Set(deletedFileIds);
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old
+          ? {
+              folders: old.folders.filter((f) => f.id !== deletedFolderId),
+              files: old.files.filter((f) => !removed.has(f.id)),
+            }
+          : old
+      );
+    },
+  });
+}
+
+export function useCreateEditorFileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (params: { folderId: string; name: string; content?: string }) =>
+      repositories.editor.createFile(params),
+    onSuccess: (created) => {
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old
+          ? {
+              ...old,
+              files: [...old.files, created].sort((a, b) => a.name.localeCompare(b.name)),
+            }
+          : { folders: [], files: [created] }
+      );
+    },
+  });
+}
+
+export function useUpdateEditorFileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      fileId,
+      payload,
+    }: {
+      fileId: string;
+      payload: { folderId?: string; name?: string; content?: string };
+    }) => repositories.editor.updateFile(fileId, payload),
+    onSuccess: (updated) => {
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old
+          ? {
+              ...old,
+              files: old.files
+                .map((f) => (f.id === updated.id ? updated : f))
+                .sort((a, b) => a.name.localeCompare(b.name)),
+            }
+          : old
+      );
+    },
+  });
+}
+
+export function useDeleteEditorFileMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (fileId: string) => repositories.editor.deleteFile(fileId),
+    onSuccess: ({ deletedFileId }) => {
+      qc.setQueryData<EditorWorkspace>(QUERY_KEYS.editorWorkspace, (old) =>
+        old
+          ? {
+              ...old,
+              files: old.files.filter((f) => f.id !== deletedFileId),
+            }
+          : old
+      );
+    },
+  });
+}
+
+export function useEditorCompilerSettings() {
+  const isSignedIn = useAuthStore((s) => Boolean(s.session));
+  return useQuery({
+    queryKey: QUERY_KEYS.editorSettings,
+    queryFn: () => repositories.editor.getCompilerSettings(),
+    enabled: isSignedIn,
+    staleTime: 60_000,
+    gcTime: 15 * 60_000,
+  });
+}
+
+export function useUpdateEditorCompilerSettingsMutation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (settings: CompilerSettings) =>
+      repositories.editor.updateCompilerSettings(settings),
+    onSuccess: (saved) => {
+      qc.setQueryData<CompilerSettings>(QUERY_KEYS.editorSettings, saved);
     },
   });
 }

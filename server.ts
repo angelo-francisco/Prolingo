@@ -30,7 +30,7 @@ async function startServer() {
   });
 
   app.use(compressionMiddleware);
-  app.use(express.json({ limit: '100kb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   // Mount versioned REST API with no-store caching for authenticated responses
   app.use(

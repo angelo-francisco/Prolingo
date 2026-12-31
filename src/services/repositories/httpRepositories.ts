@@ -9,6 +9,9 @@ import type {
   CompetitionGroup,
   CompetitionResolution,
   Course,
+  EditorFile,
+  EditorFolder,
+  EditorWorkspace,
   GlobalLeaderboardResponse,
   Lesson,
   Mission,
@@ -18,6 +21,7 @@ import type {
   UserMission,
   UserStats,
 } from '@/src/types/domain';
+import type { CompilerSettings } from '@/src/lib/editor/compilerSettings';
 
 /**
  * Django REST Framework HTTP repository adapter.
@@ -93,6 +97,25 @@ export function createHttpRepositories(): AppRepositories {
         api.post<{ sent: boolean; message: string }>('/competitions/challenges/', {
           target_username: targetUsername,
         }),
+    },
+
+    editor: {
+      getWorkspace: () => api.get<EditorWorkspace>('/editor/workspace/'),
+      createFolder: (name) => api.post<EditorFolder>('/editor/folders/', { name }),
+      renameFolder: (folderId, name) =>
+        api.patch<EditorFolder>(`/editor/folders/${folderId}/`, { name }),
+      deleteFolder: (folderId) =>
+        api.delete<{ deletedFolderId: string; deletedFileIds: string[] }>(
+          `/editor/folders/${folderId}/`
+        ),
+      createFile: (params) => api.post<EditorFile>('/editor/files/', params),
+      updateFile: (fileId, payload) =>
+        api.patch<EditorFile>(`/editor/files/${fileId}/`, payload),
+      deleteFile: (fileId) =>
+        api.delete<{ deletedFileId: string }>(`/editor/files/${fileId}/`),
+      getCompilerSettings: () => api.get<CompilerSettings>('/editor/settings/'),
+      updateCompilerSettings: (settings) =>
+        api.patch<CompilerSettings>('/editor/settings/', settings),
     },
   };
 }

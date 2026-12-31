@@ -51,6 +51,18 @@ function createLazyRepositories(loader: () => Promise<AppRepositories>): AppRepo
       simulateEndOfWeek: async () => (await resolveRepo()).competitions.simulateEndOfWeek(),
       sendChallenge: async (u) => (await resolveRepo()).competitions.sendChallenge(u),
     },
+    editor: {
+      getWorkspace: async () => (await resolveRepo()).editor.getWorkspace(),
+      createFolder: async (name) => (await resolveRepo()).editor.createFolder(name),
+      renameFolder: async (id, name) => (await resolveRepo()).editor.renameFolder(id, name),
+      deleteFolder: async (id) => (await resolveRepo()).editor.deleteFolder(id),
+      createFile: async (p) => (await resolveRepo()).editor.createFile(p),
+      updateFile: async (id, p) => (await resolveRepo()).editor.updateFile(id, p),
+      deleteFile: async (id) => (await resolveRepo()).editor.deleteFile(id),
+      getCompilerSettings: async () => (await resolveRepo()).editor.getCompilerSettings(),
+      updateCompilerSettings: async (settings) =>
+        (await resolveRepo()).editor.updateCompilerSettings(settings),
+    },
   };
 }
 

@@ -15,6 +15,9 @@ import type {
   CompetitionGroup,
   CompetitionResolution,
   Course,
+  EditorFile,
+  EditorFolder,
+  EditorWorkspace,
   GlobalLeaderboardResponse,
   Lesson,
   Mission,
@@ -25,6 +28,7 @@ import type {
   UserStats,
 } from '@/src/types/domain';
 import type { AppRepositories, UsernameAvailabilityResult } from './interfaces';
+import type { CompilerSettings } from '@/src/lib/editor/compilerSettings';
 
 const API_PREFIX = '/api/v1';
 
@@ -46,7 +50,7 @@ async function getAuthContext(): Promise<{ uid: string; token: string }> {
 
 async function apiRequest<T>(
   path: string,
-  options: { method?: 'GET' | 'POST' | 'PATCH'; body?: unknown; ttlMs?: number } = {}
+  options: { method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; ttlMs?: number } = {}
 ): Promise<T> {
   const method = options.method ?? 'GET';
   const { uid, token } = await getAuthContext();
@@ -266,6 +270,37 @@ export function createApiRepositories(): AppRepositories {
           method: 'POST',
           body: { targetUsername },
         }),
+    },
+
+    editor: {
+      getWorkspace: () => apiRequest<EditorWorkspace>('/editor/workspace', { ttlMs: 10_000 }),
+      createFolder: (name) =>
+        apiRequest<EditorFolder>('/editor/folders', { method: 'POST', body: { name } }),
+      renameFolder: (folderId, name) =>
+        apiRequest<EditorFolder>(`/editor/folders/${encodeURIComponent(folderId)}`, {
+          method: 'PATCH',
+          body: { name },
+        }),
+      deleteFolder: (folderId) =>
+        apiRequest<{ deletedFolderId: string; deletedFileIds: string[] }>(
+          `/editor/folders/${encodeURIComponent(folderId)}`,
+          { method: 'DELETE' }
+        ),
+      createFile: (params) =>
+        apiRequest<EditorFile>('/editor/files', { method: 'POST', body: params }),
+      updateFile: (fileId, payload) =>
+        apiRequest<EditorFile>(`/editor/files/${encodeURIComponent(fileId)}`, {
+          method: 'PATCH',
+          body: payload,
+        }),
+      deleteFile: (fileId) =>
+        apiRequest<{ deletedFileId: string }>(`/editor/files/${encodeURIComponent(fileId)}`, {
+          method: 'DELETE',
+        }),
+      getCompilerSettings: () =>
+        apiRequest<CompilerSettings>('/editor/settings', { ttlMs: 15_000 }),
+      updateCompilerSettings: (settings) =>
+        apiRequest<CompilerSettings>('/editor/settings', { method: 'PATCH', body: settings }),
     },
   };
 }

@@ -31,6 +31,10 @@ import type {
   MissionStatus,
   RankingMetric,
 } from '@/src/types/domain';
+import {
+  loadLocalCompilerSettings,
+  saveLocalCompilerSettings,
+} from '@/src/lib/editor/compilerSettings';
 
 const STORAGE_KEY = 'prolingo_state_v1';
 
@@ -689,6 +693,105 @@ export function createMockRepositories(): AppRepositories {
           sent: true,
           message: `Desafio de lógica enviado para ${targetUsername}!`,
         };
+      },
+    },
+
+    editor: {
+      async getWorkspace() {
+        await delay(60);
+        const key = 'prolingo.mock_workspace.v1';
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) return JSON.parse(raw);
+        } catch {
+          // Ignore
+        }
+        const now = new Date().toISOString();
+        const seeded = {
+          folders: [{ id: 'fld_exemplos', name: 'Exemplos', order: 0, createdAt: now, updatedAt: now }],
+          files: [
+            {
+              id: 'fil_familia',
+              folderId: 'fld_exemplos',
+              name: 'familia.pl',
+              content: '% Exemplo\nprogenitor(joao, maria).\n',
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        };
+        try {
+          localStorage.setItem(key, JSON.stringify(seeded));
+        } catch {
+          // Ignore
+        }
+        return seeded;
+      },
+      async createFolder(name) {
+        const ws = await this.getWorkspace();
+        const now = new Date().toISOString();
+        const folder = { id: `fld_${Date.now().toString(36)}`, name: name.trim(), order: ws.folders.length, createdAt: now, updatedAt: now };
+        ws.folders.push(folder);
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return folder;
+      },
+      async renameFolder(folderId, name) {
+        const ws = await this.getWorkspace();
+        const target = ws.folders.find((f) => f.id === folderId);
+        if (!target) throw new Error('Pasta não encontrada.');
+        target.name = name.trim();
+        target.updatedAt = new Date().toISOString();
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return target;
+      },
+      async deleteFolder(folderId) {
+        const ws = await this.getWorkspace();
+        const deletedFileIds = ws.files.filter((f) => f.folderId === folderId).map((f) => f.id);
+        ws.folders = ws.folders.filter((f) => f.id !== folderId);
+        ws.files = ws.files.filter((f) => f.folderId !== folderId);
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return { deletedFolderId: folderId, deletedFileIds };
+      },
+      async createFile({ folderId, name, content }) {
+        const ws = await this.getWorkspace();
+        const now = new Date().toISOString();
+        const file = {
+          id: `fil_${Date.now().toString(36)}`,
+          folderId,
+          name: name.endsWith('.pl') ? name : `${name}.pl`,
+          content: content ?? '',
+          createdAt: now,
+          updatedAt: now,
+        };
+        ws.files.push(file);
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return file;
+      },
+      async updateFile(fileId, payload) {
+        const ws = await this.getWorkspace();
+        const target = ws.files.find((f) => f.id === fileId);
+        if (!target) throw new Error('Ficheiro não encontrado.');
+        if (payload.folderId !== undefined) target.folderId = payload.folderId;
+        if (payload.name !== undefined) target.name = payload.name;
+        if (payload.content !== undefined) target.content = payload.content;
+        target.updatedAt = new Date().toISOString();
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return target;
+      },
+      async deleteFile(fileId) {
+        const ws = await this.getWorkspace();
+        ws.files = ws.files.filter((f) => f.id !== fileId);
+        localStorage.setItem('prolingo.mock_workspace.v1', JSON.stringify(ws));
+        return { deletedFileId: fileId };
+      },
+      async getCompilerSettings() {
+        await delay(30);
+        return loadLocalCompilerSettings(typeof window !== 'undefined' ? window.localStorage : null);
+      },
+      async updateCompilerSettings(settings) {
+        await delay(30);
+        saveLocalCompilerSettings(typeof window !== 'undefined' ? window.localStorage : null, settings);
+        return settings;
       },
     },
   };

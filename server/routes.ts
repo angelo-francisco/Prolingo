@@ -19,6 +19,7 @@ import {
   computeStreakSnapshot,
 } from '../src/engine/streakEngine.ts';
 import { adminRouter } from './adminRoutes.ts';
+import { editorRouter } from './editorRoutes.ts';
 import { isValidId, requireFirebaseAuth, type AuthedRequest } from './auth.ts';
 import { getPublishedCourse } from './courseStore.ts';
 import { createRateLimiter } from './rateLimit.ts';
@@ -154,6 +155,7 @@ apiRouter.get('/health', (_req, res) => {
 // Require verified Firebase ID Token on all remaining routes
 apiRouter.use(requireFirebaseAuth);
 apiRouter.use('/admin', adminRouter);
+apiRouter.use('/editor', editorRouter);
 
 apiRouter.post('/auth/bootstrap', async (req: AuthedRequest, res) => {
   try {

@@ -141,6 +141,71 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidEditorFolder(data, userId, folderId) {
+      return data.keys().hasAll(['folderId', 'userId', 'name', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['folderId', 'userId', 'name', 'order', 'createdAt', 'updatedAt'])
+        && data.folderId == folderId
+        && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.order is int && data.order >= 0 && data.order <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEditorFile(data, userId, fileId) {
+      return data.keys().hasAll(['fileId', 'userId', 'folderId', 'name', 'content', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fileId', 'userId', 'folderId', 'name', 'content', 'createdAt', 'updatedAt'])
+        && data.fileId == fileId
+        && data.userId == userId
+        && isValidId(data.folderId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.content is string && data.content.size() <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEditorCompilerSettings(data, userId, settingId) {
+      return settingId == 'compiler'
+        && data.keys().hasAll([
+          'settingId', 'userId',
+          'allowLocalFileLoad', 'allowFileWrite', 'allowDynamicDb', 'allowExternalLibraries',
+          'strictIso', 'allowOptimise', 'quietMode',
+          'doubleQuotes', 'unknownPredicate', 'occursCheck', 'answerDepth',
+          'singletonWarnings', 'discontiguousWarnings',
+          'consultEntireFolder', 'autoConsultBeforeQuery', 'clearConsoleOnConsult', 'showTiming',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'settingId', 'userId',
+          'allowLocalFileLoad', 'allowFileWrite', 'allowDynamicDb', 'allowExternalLibraries',
+          'strictIso', 'allowOptimise', 'quietMode',
+          'doubleQuotes', 'unknownPredicate', 'occursCheck', 'answerDepth',
+          'singletonWarnings', 'discontiguousWarnings',
+          'consultEntireFolder', 'autoConsultBeforeQuery', 'clearConsoleOnConsult', 'showTiming',
+          'updatedAt'
+        ])
+        && data.settingId == 'compiler'
+        && data.userId == userId
+        && data.allowLocalFileLoad is bool
+        && data.allowFileWrite is bool
+        && data.allowDynamicDb is bool
+        && data.allowExternalLibraries is bool
+        && data.strictIso is bool
+        && data.allowOptimise is bool
+        && data.quietMode is bool
+        && data.doubleQuotes in ['string', 'chars', 'codes']
+        && data.unknownPredicate in ['error', 'fail', 'warning']
+        && data.occursCheck in ['false', 'true', 'error']
+        && data.answerDepth in ['10', '30', 'unlimited']
+        && data.singletonWarnings is bool
+        && data.discontiguousWarnings is bool
+        && data.consultEntireFolder is bool
+        && data.autoConsultBeforeQuery is bool
+        && data.clearConsoleOnConsult is bool
+        && data.showTiming is bool
+        && data.updatedAt is timestamp;
+    }
+
     function isValidLeaderboardEntry(data, userId) {
       return data.keys().hasAll(['userId', 'displayName', 'username', 'avatarKey', 'leagueId', 'weeklyXp', 'updatedAt'])
         && data.keys().hasOnly(['userId', 'displayName', 'username', 'avatarKey', 'photoURL', 'showPhotoInRanking', 'leagueId', 'weeklyXp', 'totalXp', 'streakDays', 'updatedAt'])
@@ -351,6 +416,75 @@ service cloud.firestore {
           && incoming().createdAt == request.time;
         allow update: if false;
         allow delete: if isValidId(userId) && isValidId(activityId) && isOwner(userId);
+      }
+
+      // 5b. Prolog Editor Folders (owner-only)
+      match /editor_folders/{folderId} {
+        allow get: if isValidId(userId) && isValidId(folderId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(folderId)
+          && isOwner(userId)
+          && isValidEditorFolder(incoming(), userId, folderId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(folderId)
+          && isOwner(userId)
+          && isValidEditorFolder(incoming(), userId, folderId)
+          && incoming().folderId == existing().folderId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'order', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(folderId) && isOwner(userId);
+      }
+
+      // 5c. Prolog Editor Files (owner-only)
+      match /editor_files/{fileId} {
+        allow get: if isValidId(userId) && isValidId(fileId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(fileId)
+          && isOwner(userId)
+          && isValidEditorFile(incoming(), userId, fileId)
+          && exists(/databases/$(database)/documents/users/$(userId)/editor_folders/$(incoming().folderId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(fileId)
+          && isOwner(userId)
+          && isValidEditorFile(incoming(), userId, fileId)
+          && incoming().fileId == existing().fileId
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId)/editor_folders/$(incoming().folderId))
+          && incoming().diff(existing()).affectedKeys().hasOnly(['folderId', 'name', 'content', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(fileId) && isOwner(userId);
+      }
+
+      // 5d. Prolog Editor Compiler Settings (owner-only single config doc)
+      match /editor_settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && isOwner(userId) && settingId == 'compiler';
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(settingId)
+          && isOwner(userId)
+          && settingId == 'compiler'
+          && isValidEditorCompilerSettings(incoming(), userId, settingId)
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingId)
+          && isOwner(userId)
+          && settingId == 'compiler'
+          && isValidEditorCompilerSettings(incoming(), userId, settingId)
+          && incoming().settingId == existing().settingId
+          && incoming().userId == existing().userId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'allowLocalFileLoad', 'allowFileWrite', 'allowDynamicDb', 'allowExternalLibraries',
+            'strictIso', 'allowOptimise', 'quietMode',
+            'doubleQuotes', 'unknownPredicate', 'occursCheck', 'answerDepth',
+            'singletonWarnings', 'discontiguousWarnings',
+            'consultEntireFolder', 'autoConsultBeforeQuery', 'clearConsoleOnConsult', 'showTiming',
+            'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(settingId) && isOwner(userId) && settingId == 'compiler';
       }
     }
 

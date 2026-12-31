@@ -17,19 +17,22 @@ export const ROUTES = {
   achievements: '/conquistas',
   settings: '/definicoes',
   admin: '/admin',
+  editor: '/editor',
+  workspace: '/codigo',
 } as const;
 
-export type PrimaryNavKey = 'map' | 'leagues' | 'missions' | 'profile';
+export type PrimaryNavKey = 'map' | 'editor' | 'leagues' | 'missions' | 'profile';
 
 export interface PrimaryNavItem {
   key: PrimaryNavKey;
   label: string;
   path: string;
-  icon: 'map' | 'trophy' | 'flag' | 'user';
+  icon: 'map' | 'code' | 'trophy' | 'flag' | 'user';
 }
 
 export const PRIMARY_NAV_ITEMS: readonly PrimaryNavItem[] = [
   { key: 'map', label: 'Mapa', path: ROUTES.map, icon: 'map' },
+  { key: 'editor', label: 'Editor', path: ROUTES.workspace, icon: 'code' },
   { key: 'leagues', label: 'Ranking', path: ROUTES.leagues, icon: 'trophy' },
   { key: 'missions', label: 'Missões', path: ROUTES.missions, icon: 'flag' },
   { key: 'profile', label: 'Perfil', path: ROUTES.profile, icon: 'user' },

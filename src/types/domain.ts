@@ -466,3 +466,26 @@ export interface ClaimMissionResult {
   unlockedAchievements?: string[];
   newlyClaimableMissions?: { id: string; title: string; xpReward: number }[];
 }
+
+export interface EditorFolder {
+  id: string;
+  name: string;
+  order: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EditorFile {
+  id: string;
+  folderId: string;
+  name: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EditorWorkspace {
+  folders: EditorFolder[];
+  files: EditorFile[];
+}
+

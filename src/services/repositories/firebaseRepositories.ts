@@ -51,6 +51,7 @@ import {
   resolveLessonStatus,
 } from './courseCatalog';
 import { buildFirebaseSession, type FederatedProvider } from './firebaseSession';
+import { createFirebaseEditorRepository } from './firebaseEditorRepo';
 import type {
   ActivityItem,
   AuthSession,
@@ -1967,5 +1968,7 @@ export function createFirebaseRepositories(): AppRepositories {
         };
       },
     },
+
+    editor: createFirebaseEditorRepository(),
   };
 }

@@ -577,6 +577,151 @@
         }
       },
       "required": ["username", "userId", "updatedAt"]
+    },
+    "EditorFolder": {
+      "title": "EditorFolder",
+      "description": "Owner-only Prolog editor folder organizing user source files inside the authenticated workspace.",
+      "type": "object",
+      "properties": {
+        "folderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "order": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["folderId", "userId", "name", "order", "createdAt", "updatedAt"]
+    },
+    "EditorFile": {
+      "title": "EditorFile",
+      "description": "Owner-only Prolog source file (.pl) stored inside a user editor folder.",
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folderId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["fileId", "userId", "folderId", "name", "content", "createdAt", "updatedAt"]
+    },
+    "EditorCompilerSettings": {
+      "title": "EditorCompilerSettings",
+      "description": "Owner-only SWI-Prolog compiler, permission, and console preferences saved per user.",
+      "type": "object",
+      "properties": {
+        "settingId": {
+          "type": "string",
+          "enum": ["compiler"]
+        },
+        "userId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "allowLocalFileLoad": { "type": "boolean" },
+        "allowFileWrite": { "type": "boolean" },
+        "allowDynamicDb": { "type": "boolean" },
+        "allowExternalLibraries": { "type": "boolean" },
+        "strictIso": { "type": "boolean" },
+        "allowOptimise": { "type": "boolean" },
+        "quietMode": { "type": "boolean" },
+        "doubleQuotes": {
+          "type": "string",
+          "enum": ["string", "chars", "codes"]
+        },
+        "unknownPredicate": {
+          "type": "string",
+          "enum": ["error", "fail", "warning"]
+        },
+        "occursCheck": {
+          "type": "string",
+          "enum": ["false", "true", "error"]
+        },
+        "answerDepth": {
+          "type": "string",
+          "enum": ["10", "30", "unlimited"]
+        },
+        "singletonWarnings": { "type": "boolean" },
+        "discontiguousWarnings": { "type": "boolean" },
+        "consultEntireFolder": { "type": "boolean" },
+        "autoConsultBeforeQuery": { "type": "boolean" },
+        "clearConsoleOnConsult": { "type": "boolean" },
+        "showTiming": { "type": "boolean" },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "settingId",
+        "userId",
+        "allowLocalFileLoad",
+        "allowFileWrite",
+        "allowDynamicDb",
+        "allowExternalLibraries",
+        "strictIso",
+        "allowOptimise",
+        "quietMode",
+        "doubleQuotes",
+        "unknownPredicate",
+        "occursCheck",
+        "answerDepth",
+        "singletonWarnings",
+        "discontiguousWarnings",
+        "consultEntireFolder",
+        "autoConsultBeforeQuery",
+        "clearConsoleOnConsult",
+        "showTiming",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -599,6 +744,18 @@
     "/users/{userId}/activities/{activityId}": {
       "schema": { "$ref": "#/entities/UserActivityRecord" },
       "description": "Owner-only recent learning activity log."
+    },
+    "/users/{userId}/editor_folders/{folderId}": {
+      "schema": { "$ref": "#/entities/EditorFolder" },
+      "description": "Owner-only Prolog workspace folders."
+    },
+    "/users/{userId}/editor_files/{fileId}": {
+      "schema": { "$ref": "#/entities/EditorFile" },
+      "description": "Owner-only Prolog source files inside workspace folders."
+    },
+    "/users/{userId}/editor_settings/{settingId}": {
+      "schema": { "$ref": "#/entities/EditorCompilerSettings" },
+      "description": "Owner-only SWI-Prolog compiler and console settings."
     },
     "/leaderboard/{userId}": {
       "schema": { "$ref": "#/entities/LeaderboardEntry" },
